@@ -25,6 +25,7 @@ function startServer() {
   function shutdown(signal) {
     logger.info({ signal }, 'Shutting down gracefully');
     schedulerHandle.stop();
+    app.locals.services.eventsHub?.closeAll();
     server.close(() => {
       try {
         db.close();

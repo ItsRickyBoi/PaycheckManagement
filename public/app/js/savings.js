@@ -12,7 +12,7 @@ import {
   formatUsd,
   cryptoTicker,
 } from './format.js?v=5';
-import { initShell, showToast } from './shell.js?v=4';
+import { initShell, showToast, subscribeLiveUpdates } from './shell.js?v=5';
 
 const IHSG_TAB_KEY = '__IHSG__';
 const IDX_LOT_SHARES = 100;
@@ -1255,3 +1255,6 @@ function wireEvents() {
 initShell();
 wireEvents();
 loadSavings();
+subscribeLiveUpdates(['savings', 'workspace'], () => loadSavings(), {
+  isBusy: () => !document.getElementById('deposit-card')?.hidden,
+});

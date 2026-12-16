@@ -1,5 +1,6 @@
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const request = require('supertest');
 const { openDatabase } = require('../src/db');
 const { createApp } = require('../src/app');
@@ -317,5 +318,101 @@ describe('API & Security integration tests', () => {
       .send({ handle: '@nobody_11' });
     assert.equal(eleventh.status, 429);
     assert.equal(eleventh.body.error, 'rate_limited');
+  });
+
+  it('pushes SSE live updates to same-workspace subscribers and isolates other workspaces', async () => {
+    assert.equal((await request(app).get('/api/events')).status, 401);
+
+    await createOrUpdateUser({
+      db,
+      username: 'other',
+      password: 'other-password-123',
+      add: true,
+      cost: 4,
+    });
+
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      const rikLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'rik', password: 'correct-horse-battery' }),
+      });
+      const rikCookie = rikLogin.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const rikCsrf = (await rikLogin.json()).csrfToken;
+
+      const otherLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'other', password: 'other-password-123' }),
+      });
+      const otherCookie = otherLogin.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const otherCsrf = (await otherLogin.json()).csrfToken;
+
+      const ac = new AbortController();
+      const sseRes = await fetch(`${baseUrl}/api/events`, {
+        headers: { Cookie: rikCookie },
+        signal: ac.signal,
+      });
+      assert.equal(sseRes.status, 200);
+      assert.match(sseRes.headers.get('content-type'), /text\/event-stream/);
+
+      const reader = sseRes.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      const readUntil = async (needle) => {
+        while (!buf.includes(needle)) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+        }
+      };
+
+      await readUntil(': connected');
+
+      // Other workspace expense mutation must NOT notify rik
+      const otherCatsRes = await fetch(`${baseUrl}/api/categories`, {
+        headers: { Cookie: otherCookie },
+      });
+      const otherCatId = (await otherCatsRes.json()).categories[0].id;
+      await fetch(`${baseUrl}/api/expenses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: otherCookie, 'x-csrf-token': otherCsrf },
+        body: JSON.stringify({
+          amount: 15000,
+          description: 'Other workspace item',
+          categoryId: otherCatId,
+          spentOn: '2026-11-08',
+        }),
+      });
+
+      // Rik workspace expense mutation MUST push event: update with topic: expenses
+      const rikCatsRes = await fetch(`${baseUrl}/api/categories`, {
+        headers: { Cookie: rikCookie },
+      });
+      const rikCatId = (await rikCatsRes.json()).categories[0].id;
+      await fetch(`${baseUrl}/api/expenses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: rikCookie, 'x-csrf-token': rikCsrf },
+        body: JSON.stringify({
+          amount: 25000,
+          description: 'Phone coffee',
+          categoryId: rikCatId,
+          spentOn: '2026-11-08',
+        }),
+      });
+
+      await readUntil('data: {"topic":"expenses"}');
+      assert.equal(buf.match(/event: update/g).length, 1);
+      ac.abort();
+      await reader.cancel().catch(() => {});
+    } finally {
+      app.locals.services.eventsHub.closeAll();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

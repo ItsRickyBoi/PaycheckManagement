@@ -5,6 +5,7 @@ Self-hosted personal and household finance web application built with Node.js, E
 ## Features
 
 - **Dashboard & Spending Ledger** (`/`, `/spending`, `/categories`): Quick-add expense modal (`N` shortcut), search/filter/pagination, cycle totals, daily average, category breakdown charts, and customizable color-coded categories (archives categories that have expenses).
+- **Live Cross-Device Updates** (`/api/events`): Server-Sent Events (SSE) push workspace updates across open Dashboard, Spending, Budget, and Savings tabs in real time without manual refresh (defers while typing or editing forms).
 - **Budgeting & Spending Habits** (`/budget`): Per-member monthly salaries summed into combined household income, shared savings target, per-cycle income/savings overrides, category spending limits, weekday/weekend habit analysis, and automatic 80% / 100% Discord budget alerts.
 - **Savings & Portfolio** (`/savings`):
   - **Reksa Dana** (mutual funds via Bibit SSR with `reksadana.risanb.com` fallback).
@@ -70,8 +71,6 @@ Start the server:
 npm start
 # or dev auto-reload:
 npm run dev
-# or Windows launcher:
-start-server.bat
 ```
 
 Open `http://127.0.0.1:3000` in your browser.
@@ -82,7 +81,7 @@ Open `http://127.0.0.1:3000` in your browser.
 pm2 start ecosystem.config.js
 ```
 
-`src/server.js` binds to `127.0.0.1` by default and trusts `CF-Connecting-IP` only when the peer connection is loopback (`cloudflared`). Update `start-tunnel.bat` with your own Cloudflare Tunnel ID if using Windows batch scripts.
+`src/server.js` binds to `127.0.0.1` by default and trusts `CF-Connecting-IP` only when the peer connection is loopback (`cloudflared`). Run `cloudflared tunnel --url http://127.0.0.1:3000 run <tunnel-id>` to expose it via Cloudflare Tunnel.
 
 ## Scripts & Testing
 

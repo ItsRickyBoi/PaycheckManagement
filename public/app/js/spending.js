@@ -6,7 +6,8 @@ import {
   openExpenseModal,
   confirmDeleteExpense,
   setOnExpenseSaved,
-} from './shell.js?v=4';
+  subscribeLiveUpdates,
+} from './shell.js?v=5';
 
 let currentPage = 1;
 const pageSize = 25;
@@ -171,6 +172,7 @@ async function init() {
   });
 
   await loadExpenses();
+  subscribeLiveUpdates(['expenses', 'categories', 'workspace'], () => loadExpenses());
 }
 
 init();

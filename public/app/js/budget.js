@@ -6,7 +6,13 @@ import {
   formatDate,
   createCategoryChip,
 } from './format.js?v=4';
-import { initShell, loadShellData, setOnExpenseSaved, showToast } from './shell.js?v=4';
+import {
+  initShell,
+  loadShellData,
+  setOnExpenseSaved,
+  showToast,
+  subscribeLiveUpdates,
+} from './shell.js?v=5';
 
 let currentOverview = null;
 let selectedCycleDate = null;
@@ -891,3 +897,12 @@ window.addEventListener('themechange', () => {
 
 loadShellData().catch(() => {});
 refreshBudget(null, { autoOpenIfUnconfigured: true });
+subscribeLiveUpdates(
+  ['expenses', 'categories', 'budget', 'workspace'],
+  () => refreshBudget(selectedCycleDate),
+  {
+    isBusy: () =>
+      !document.getElementById('salary-card')?.hidden ||
+      !document.getElementById('cat-budgets-card')?.hidden,
+  },
+);

@@ -18,6 +18,7 @@ const { buildBudgetsService } = require('./services/budgets');
 const { buildSavingsService } = require('./services/savings');
 const { buildReportsService } = require('./services/reports');
 const { buildWorkspacesService } = require('./services/workspaces');
+const { buildEventsHub } = require('./services/events');
 const { buildDiscordService } = require('./services/discord');
 const { buildNotificationsService } = require('./services/notifications');
 const { buildScheduler } = require('./services/scheduler');
@@ -70,6 +71,7 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     getNow,
   });
   const workspacesService = buildWorkspacesService(db);
+  const eventsHub = buildEventsHub();
   const categoriesService = buildCategoriesService(db);
   const budgetsService = buildBudgetsService({
     db,
@@ -145,15 +147,49 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   app.use('/api', csrf.doubleCsrfProtection);
   app.use('/api/auth', buildAuthRouter({ db, config, csrf, security, discordService, logger, getNow }));
 
+  const broadcastOnMutation = (topic) => (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      res.on('finish', () => {
+        if (res.statusCode < 400 && req.workspaceId) {
+          eventsHub.publish(req.workspaceId, topic);
+        }
+      });
+    }
+    next();
+  };
+
+  app.get('/api/events', requireWorkspaceApi, eventsHub.subscribe);
+
   const reportsRouters = buildReportsRouter({ reportsService, config });
   app.post('/api/workspace/invites', requireWorkspaceApi, security.inviteLimiter);
-  app.use('/api/workspace', requireWorkspaceApi, buildWorkspacesRouter(workspacesService));
-  app.use('/api/categories', requireWorkspaceApi, buildCategoriesRouter(categoriesService));
-  app.use('/api/expenses', requireWorkspaceApi, buildExpensesRouter({ expensesService, config, getNow }));
-  app.use('/api/budget', requireWorkspaceApi, buildBudgetsRouter({ budgetsService }));
+  app.use(
+    '/api/workspace',
+    requireWorkspaceApi,
+    broadcastOnMutation('workspace'),
+    buildWorkspacesRouter(workspacesService),
+  );
+  app.use(
+    '/api/categories',
+    requireWorkspaceApi,
+    broadcastOnMutation('categories'),
+    buildCategoriesRouter(categoriesService),
+  );
+  app.use(
+    '/api/expenses',
+    requireWorkspaceApi,
+    broadcastOnMutation('expenses'),
+    buildExpensesRouter({ expensesService, config, getNow }),
+  );
+  app.use(
+    '/api/budget',
+    requireWorkspaceApi,
+    broadcastOnMutation('budget'),
+    buildBudgetsRouter({ budgetsService }),
+  );
   app.use(
     '/api/savings',
     requireWorkspaceApi,
+    broadcastOnMutation('savings'),
     buildSavingsRouter({ savingsService, discordService, config, getNow }),
   );
   app.use('/api', requireWorkspaceApi, reportsRouters.apiRouter);
@@ -199,6 +235,7 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     discordService,
     notificationsService,
     workspacesService,
+    eventsHub,
     categoriesService,
     budgetsService,
     savingsService,

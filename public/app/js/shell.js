@@ -374,3 +374,93 @@ export function initShell() {
     openExpenseModal(null, addBtn || null);
   });
 }
+
+export function subscribeLiveUpdates(topics, onUpdate, { isBusy } = {}) {
+  if (typeof window.EventSource !== 'function') return () => {};
+  const topicSet = new Set(Array.isArray(topics) ? topics : [topics]);
+  let timer = null;
+  let retryTimer = null;
+  let pendingTopic = null;
+  let hiddenAt = 0;
+
+  const isModalOpen = () => {
+    const exp = document.getElementById('expense-modal-backdrop');
+    const del = document.getElementById('delete-modal-backdrop');
+    return Boolean((exp && !exp.hidden) || (del && !del.hidden));
+  };
+
+  const isEditing = () => {
+    const active = document.activeElement;
+    const tag = (active?.tagName || '').toLowerCase();
+    const inputFocused =
+      tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(active?.isContentEditable);
+    return isModalOpen() || inputFocused || Boolean(isBusy && isBusy());
+  };
+
+  const flush = (topic) => {
+    if (document.visibilityState === 'hidden' || isEditing()) {
+      pendingTopic = topic;
+      clearTimeout(retryTimer);
+      if (document.visibilityState === 'visible') {
+        retryTimer = setTimeout(() => {
+          if (pendingTopic) {
+            const t = pendingTopic;
+            pendingTopic = null;
+            flush(t);
+          }
+        }, 2000);
+      }
+      return;
+    }
+    pendingTopic = null;
+    clearTimeout(retryTimer);
+    Promise.resolve(onUpdate(topic)).catch(() => {});
+  };
+
+  const schedule = (topic) => {
+    pendingTopic = topic;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const t = pendingTopic;
+      pendingTopic = null;
+      flush(t);
+    }, 300);
+  };
+
+  const es = new window.EventSource('/api/events');
+  es.addEventListener('update', (e) => {
+    try {
+      const payload = JSON.parse(e.data || '{}');
+      if (payload.topic && topicSet.has(payload.topic)) {
+        schedule(payload.topic);
+      }
+    } catch {
+      // ignore malformed event payload
+    }
+  });
+
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (pendingTopic) {
+      const t = pendingTopic;
+      pendingTopic = null;
+      flush(t);
+    } else if (hiddenAt && Date.now() - hiddenAt > 30000) {
+      schedule('resume');
+    }
+    hiddenAt = 0;
+  };
+  document.addEventListener('visibilitychange', onVis);
+
+  const close = () => {
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    document.removeEventListener('visibilitychange', onVis);
+    es.close();
+  };
+  window.addEventListener('pagehide', close);
+  return close;
+}

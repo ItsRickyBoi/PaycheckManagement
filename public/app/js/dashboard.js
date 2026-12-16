@@ -17,7 +17,8 @@ import {
   openExpenseModal,
   confirmDeleteExpense,
   setOnExpenseSaved,
-} from './shell.js?v=4';
+  subscribeLiveUpdates,
+} from './shell.js?v=5';
 
 let categoryChart = null;
 let seriesChart = null;
@@ -583,3 +584,9 @@ window.addEventListener('themechange', () => {
 
 loadShellData().catch(() => {});
 refreshDashboard();
+subscribeLiveUpdates(['expenses', 'categories', 'budget', 'savings', 'workspace'], (topic) => {
+  if (topic === 'categories' || topic === 'resume') {
+    loadShellData({ force: true }).catch(() => {});
+  }
+  return refreshDashboard();
+});
