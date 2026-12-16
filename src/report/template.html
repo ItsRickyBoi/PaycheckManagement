@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" {{HTML_THEME_ATTR}}>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spending Report: {{RANGE_TEXT}}</title>
+  <style>
+    /*{{REPORT_CSS}}*/
+  </style>
+</head>
+
+<body>
+  <div class="report-wrap">
+    <header class="card report-header">
+      <div>
+        <div class="overline">{{WORKSPACE_PREFIX}}Spending Report</div>
+        <h1>{{RANGE_TEXT}}</h1>
+        <div class="meta">Generated {{GENERATED_AT_TEXT}} &middot; {{DAYS_COUNT}} days</div>
+      </div>
+      <div class="hero-total">
+        <div class="overline">Total Spent</div>
+        <div class="hero-amount">{{TOTAL_FORMATTED}}</div>
+      </div>
+    </header>
+
+    <section class="stats-grid" aria-label="Summary statistics">
+      <div class="card">
+        <div class="overline">Total</div>
+        <div class="stat-value">{{TOTAL_FORMATTED}}</div>
+        <div class="stat-caption">{{RANGE_SHORT_TEXT}}</div>
+      </div>
+      <div class="card">
+        <div class="overline">Entries</div>
+        <div class="stat-value">{{ENTRY_COUNT}}</div>
+        <div class="stat-caption">Transactions logged</div>
+      </div>
+      <div class="card">
+        <div class="overline">Daily Average</div>
+        <div class="stat-value">{{DAILY_AVG_FORMATTED}}</div>
+        <div class="stat-caption">Across {{DAYS_COUNT}} days</div>
+      </div>
+      <div class="card">
+        <div class="overline">Largest Entry</div>
+        <div class="stat-value">{{LARGEST_AMOUNT_FORMATTED}}</div>
+        <div class="stat-caption" title="{{LARGEST_CAPTION}}">{{LARGEST_CAPTION}}</div>
+      </div>
+    </section>
+
+    {{BUDGET_SECTION_HTML}}
+
+    {{HABITS_SECTION_HTML}}
+
+    <section class="charts-grid" aria-label="Spending charts">
+      <div class="card">
+        <h2>By Category</h2>
+        <p class="sr-only">{{CATEGORY_SUMMARY_SENTENCE}}</p>
+        <div class="chart-box">
+          <canvas id="categoryChart" aria-label="Spending by category doughnut chart" role="img"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Over Time ({{SERIES_GRANULARITY_LABEL}})</h2>
+        <div class="chart-box">
+          <canvas id="seriesChart" aria-label="Spending over time chart" role="img"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Category subtotals">
+      <h2>Category Subtotals</h2>
+      {{CATEGORY_TABLE_HTML}}
+    </section>
+
+    {{MEMBER_SECTION_HTML}}
+
+    {{SAVINGS_SECTION_HTML}}
+
+    <section class="card" aria-label="All spending entries">
+      <h2>Entries ({{ENTRY_COUNT}})</h2>
+      {{ENTRIES_TABLE_HTML}}
+    </section>
+  </div>
+
+  <script id="report-data" type="application/json">{{REPORT_JSON}}</script>
+  <script {{SCRIPT_NONCE_ATTR}}>/*{{CHART_JS_SOURCE}}*/</script>
+  <script {{SCRIPT_NONCE_ATTR}}>
+    (function () {
+      var raw = document.getElementById('report-data');
+      if (!raw || typeof Chart === 'undefined') return;
+      var data = JSON.parse(raw.textContent);
+      var style = getComputedStyle(document.documentElement);
+      var textColor = style.getPropertyValue('--text').trim() || '#E8ECF1';
+      var mutedColor = style.getPropertyValue('--text-muted').trim() || '#93A1B4';
+      var borderColor = style.getPropertyValue('--border').trim() || '#242F3D';
+      var surfaceColor = style.getPropertyValue('--surface').trim() || '#11161C';
+      var surface3Color = style.getPropertyValue('--surface-3').trim() || '#1F2833';
+      var accentColor = style.getPropertyValue('--accent').trim() || '#3B82F6';
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var fmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+      function rp(n) { return 'Rp ' + fmt.format(Math.round(n || 0)); }
+
+      var catCanvas = document.getElementById('categoryChart');
+      if (catCanvas && data.byCategory && data.byCategory.length > 0) {
+        new Chart(catCanvas, {
+          type: 'doughnut',
+          data: {
+            labels: data.byCategory.map(function (c) { return c.name + ' (' + c.percentage + '%)'; }),
+            datasets: [{
+              data: data.byCategory.map(function (c) { return c.total; }),
+              backgroundColor: data.byCategory.map(function (c) { return c.color; }),
+              borderColor: surfaceColor,
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '68%',
+            animation: reduceMotion ? false : { duration: 280 },
+            plugins: {
+              legend: {
+                position: 'right',
+                labels: { color: textColor, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 12 } }
+              },
+              tooltip: {
+                backgroundColor: surface3Color,
+                titleColor: textColor,
+                bodyColor: textColor,
+                borderColor: borderColor,
+                borderWidth: 1,
+                callbacks: {
+                  label: function (ctx) { return ' ' + rp(ctx.raw); }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      var seriesCanvas = document.getElementById('seriesChart');
+      if (seriesCanvas && data.series && data.series.points) {
+        new Chart(seriesCanvas, {
+          type: 'bar',
+          data: {
+            labels: data.series.points.map(function (p) { return p.label; }),
+            datasets: [{
+              label: 'Spent',
+              data: data.series.points.map(function (p) { return p.total; }),
+              backgroundColor: accentColor,
+              borderRadius: 5,
+              maxBarThickness: 28
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: reduceMotion ? false : { duration: 280 },
+            scales: {
+              x: {
+                grid: { display: false },
+                border: { color: borderColor },
+                ticks: { color: mutedColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
+              },
+              y: {
+                beginAtZero: true,
+                border: { display: false, dash: [3, 3] },
+                grid: { color: borderColor },
+                ticks: {
+                  color: mutedColor,
+                  callback: function (v) { return rp(v); }
+                }
+              }
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: surface3Color,
+                titleColor: textColor,
+                bodyColor: textColor,
+                borderColor: borderColor,
+                borderWidth: 1,
+                callbacks: {
+                  label: function (ctx) { return ' ' + rp(ctx.raw); }
+                }
+              }
+            }
+          }
+        });
+      }
+      window.addEventListener('message', function (e) {
+        if (e.source === window.parent && e.data === 'print-report') {
+          window.print();
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>

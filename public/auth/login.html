@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in &middot; Spending Tracker</title>
+  <script src="/js/theme.js?v=4"></script>
+  <link rel="stylesheet" href="/css/tokens.css?v=9">
+  <link rel="stylesheet" href="/css/components.css?v=9">
+</head>
+<body>
+  <div class="login-topbar">
+    <button type="button" class="btn btn-secondary btn-icon" id="login-theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+      </svg>
+    </button>
+  </div>
+
+  <main class="login-screen">
+    <div class="card login-card">
+      <div class="form-stack">
+        <div class="brand">
+          <span class="brand-mark">Rp</span>
+          <span>Spending Tracker</span>
+        </div>
+        <h1 class="h2">Log in</h1>
+        <div class="banner-error" id="login-error" role="alert" aria-live="polite" hidden></div>
+        <form id="login-form" class="form-stack" novalidate>
+          <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <input class="input" id="username" name="username" type="text" autocomplete="username" required autofocus>
+          </div>
+          <div class="field">
+            <label class="field-label" for="password">Password</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="login-submit">Log in</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="/auth/login.js?v=3"></script>
+</body>
+</html>

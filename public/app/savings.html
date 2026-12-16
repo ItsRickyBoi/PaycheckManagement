@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Savings &middot; Spending Tracker</title>
+  <script src="/js/theme.js?v=7"></script>
+  <link rel="stylesheet" href="/css/tokens.css?v=9">
+  <link rel="stylesheet" href="/css/components.css?v=10">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark">Rp</span>
+          <span>Spending Tracker</span>
+        </div>
+
+        <ul class="nav-list">
+          <li>
+            <a class="nav-link" href="/">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+              <span>Dashboard</span>
+            </a>
+          </li>
+          <li>
+            <details class="nav-group">
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
+                <span>Spending &amp; Budget</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/spending">Spending History</a></li>
+                <li><a class="nav-link nav-sublink" href="/budget">Budgeting</a></li>
+                <li><a class="nav-link nav-sublink" href="/reports">Spending Report</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <details class="nav-group" open>
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
+                <span>Saving</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/savings" aria-current="page">Savings</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <details class="nav-group">
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+                <span>Etc</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/categories">Categories</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <a class="nav-link" href="/workspace">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+              <span>Workspace</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>New entry</span>
+        <span class="kbd-hint">N</span>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h1 class="page-title">Savings &amp; Portfolio</h1>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-primary" id="btn-open-deposit">+ Add saving</button>
+          <button type="button" class="btn btn-secondary" id="btn-sync-nav">Sync prices</button>
+          <button type="button" class="btn btn-secondary" id="btn-send-discord">Send report</button>
+          <button type="button" class="btn btn-secondary btn-icon" id="btn-theme-toggle" aria-label="Toggle theme"></button>
+          <button type="button" class="btn btn-ghost" id="btn-logout">Log out</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div class="banner-error" id="savings-error" role="alert" hidden></div>
+
+        <section class="stats-row" aria-label="Savings summary">
+          <div class="card stat-tile">
+            <span class="overline">Total Value</span>
+            <span class="stat-value hero" id="sstat-total-value">Rp 0</span>
+            <span class="stat-caption" id="sstat-count-caption">0 holdings</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Modal Investasi</span>
+            <span class="stat-value" id="sstat-invested">Rp 0</span>
+            <span class="stat-caption">Principal cost</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Total Gain</span>
+            <span class="stat-value" id="sstat-gain">Rp 0</span>
+            <span class="stat-caption" id="sstat-gain-pct">0%</span>
+          </div>
+          <div class="card stat-tile" id="ihsg-stat-tile" role="button" tabindex="0" aria-label="Show IHSG chart">
+            <span class="overline">IHSG (^JKSE)</span>
+            <span class="stat-value" id="sstat-ihsg-price">&mdash;</span>
+            <span class="stat-caption" id="sstat-ihsg-caption">Click to view chart</span>
+          </div>
+        </section>
+
+        <section class="card" id="deposit-card" aria-label="Add saving by market price" hidden>
+          <div class="card-header">
+            <div class="preset-chips" role="tablist" aria-label="Saving entry mode">
+              <button type="button" class="chip-option" id="tab-mode-deposit" role="tab" aria-checked="true">
+                Add saving (Market Price)
+              </button>
+              <button type="button" class="chip-option" id="tab-mode-exact" role="tab" aria-checked="false">
+                Set exact units / lots &amp; modal
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost" id="btn-close-panel">Close</button>
+          </div>
+
+          <form id="deposit-form" class="form-stack" novalidate>
+            <div class="field">
+              <span class="field-label" id="target-holding-label">Destination Holding</span>
+              <div class="chip-picker" id="deposit-holding-chips" role="radiogroup" aria-labelledby="target-holding-label"></div>
+            </div>
+
+            <div class="field" id="deposit-new-search-wrap" hidden>
+              <label class="field-label" id="deposit-search-label" for="deposit-fund-search">Search Reksa Dana</label>
+              <input class="input" id="deposit-fund-search" type="search" autocomplete="off" placeholder="Type e.g. Majoris, Sucorinvest...">
+              <div class="fund-results" id="deposit-search-results" role="listbox" aria-label="Matching assets"></div>
+              <div class="muted small tabular" id="deposit-selected-new-meta">No asset selected yet</div>
+            </div>
+
+            <div class="savings-form-grid">
+              <div class="field" id="deposit-lots-field" hidden>
+                <label class="field-label" id="deposit-lots-label" for="input-deposit-lots">Lots Bought (1 lot = 100 lbr)</label>
+                <input class="input tabular" id="input-deposit-lots" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2">
+              </div>
+
+              <div class="field">
+                <label class="field-label" id="deposit-amount-label" for="input-deposit-amount">Saving Amount (IDR)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-deposit-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="500.000" aria-describedby="err-deposit-amount">
+                </div>
+                <div class="field-error" id="err-deposit-amount" aria-live="polite"></div>
+              </div>
+            </div>
+
+            <div class="preset-row">
+              <span class="muted small tabular" id="deposit-live-preview">Enter an amount to calculate units at live market price.</span>
+              <button type="submit" class="btn btn-primary" id="btn-submit-deposit">Add saving</button>
+            </div>
+          </form>
+
+          <form id="fund-form" class="form-stack" hidden novalidate>
+            <div class="field" id="exact-kind-wrap">
+              <span class="field-label">Asset Type</span>
+              <div class="chip-picker" role="radiogroup" aria-label="Asset type">
+                <button type="button" class="chip-option" role="radio" aria-checked="true" data-exact-kind="reksadana">Reksa Dana (Bibit/OJK)</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-exact-kind="idx_stock">Saham IDX (IHSG)</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-exact-kind="crypto">Crypto</button>
+              </div>
+            </div>
+
+            <div class="field" id="fund-search-wrap">
+              <label class="field-label" id="exact-search-label" for="input-fund-search">Search Reksa Dana (Bibit / OJK)</label>
+              <input class="input" id="input-fund-search" type="search" autocomplete="off" placeholder="Type e.g. Majoris Pasar Uang Syariah...">
+              <div class="fund-results" id="fund-search-results" role="listbox" aria-label="Matching assets"></div>
+            </div>
+
+            <div class="savings-form-grid">
+              <div class="field">
+                <label class="field-label" id="exact-code-label" for="input-fund-id">Fund Code / Ticker</label>
+                <input class="input tabular" id="input-fund-id" type="text" placeholder="e.g. RD832" required aria-describedby="err-fundId">
+                <div class="muted small" id="selected-fund-meta">Search above or enter code</div>
+                <div class="field-error" id="err-fundId" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" id="exact-units-label" for="input-fund-units">Exact Jumlah Unit</label>
+                <input class="input tabular" id="input-fund-units" type="text" inputmode="decimal" autocomplete="off" placeholder="6,675.4240" required aria-describedby="err-units">
+                <div class="field-error" id="err-units" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-fund-invested">Total Modal Investasi (IDR)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-fund-invested" type="text" inputmode="numeric" autocomplete="off" placeholder="9.606.749" required aria-describedby="err-investedIdr">
+                </div>
+                <div class="field-error" id="err-investedIdr" aria-live="polite"></div>
+              </div>
+            </div>
+
+            <div class="preset-row">
+              <span class="muted small tabular" id="fund-live-preview">&mdash;</span>
+              <button type="submit" class="btn btn-primary" id="btn-save-fund">Save exact holding</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card holding-chart-card" id="holding-chart-card" tabindex="0" aria-label="Holding and IHSG performance chart">
+          <div class="card-header">
+            <div class="preset-chips" id="chart-holding-tabs" role="tablist" aria-label="Select holding or IHSG to chart"></div>
+            <div class="topbar-actions">
+              <div class="topbar-actions" id="chart-carousel-controls" hidden>
+                <button type="button" class="btn btn-secondary btn-icon" id="btn-chart-prev" aria-label="Previous chart">&larr;</button>
+                <span class="muted small tabular" id="chart-holding-index">1 / 1</span>
+                <button type="button" class="btn btn-secondary btn-icon" id="btn-chart-next" aria-label="Next chart">&rarr;</button>
+              </div>
+              <div class="preset-chips" id="chart-range-chips" role="radiogroup" aria-label="Chart range">
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-range="1m">1M</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="true" data-range="3m">3M</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-range="6m">6M</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-range="1y">1Y</button>
+                <button type="button" class="chip-option" role="radio" aria-checked="false" data-range="all">ALL</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="holding-chart-meta">
+            <div class="holding-chart-title" id="chart-holding-name">&mdash;</div>
+            <div class="holding-chart-stats">
+              <span id="chart-holding-value">&mdash;</span>
+              <span class="muted" id="chart-holding-nav">&mdash;</span>
+              <span id="chart-holding-change">&mdash;</span>
+            </div>
+          </div>
+
+          <div class="chart-container">
+            <canvas id="holding-history-canvas" aria-label="Historical performance chart" role="img"></canvas>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Holdings table">
+          <div class="card-header">
+            <h2 class="h2">Holdings</h2>
+            <span class="muted small">Click any row or swipe the chart to switch</span>
+          </div>
+          <div class="table-wrap" id="savings-table-wrap"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <a href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+      <span>Dashboard</span>
+    </a>
+    <a href="/spending">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+      <span>Spending</span>
+    </a>
+    <a href="/budget">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
+      <span>Budget</span>
+    </a>
+    <a href="/savings" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
+      <span>Savings</span>
+    </a>
+    <a href="/reports">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
+      <span>Reports</span>
+    </a>
+    <a href="/categories">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+      <span>Categories</span>
+    </a>
+  </nav>
+
+  <script src="/vendor/chart.umd.js?v=9"></script>
+  <script type="module" src="/js/savings.js?v=12"></script>
+</body>
+</html>

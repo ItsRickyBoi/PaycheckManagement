@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budget &amp; Habits &middot; Spending Tracker</title>
+  <script src="/js/theme.js?v=4"></script>
+  <link rel="stylesheet" href="/css/tokens.css?v=9">
+  <link rel="stylesheet" href="/css/components.css?v=10">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark">Rp</span>
+          <span>Spending Tracker</span>
+        </div>
+
+        <ul class="nav-list">
+          <li>
+            <a class="nav-link" href="/">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+              <span>Dashboard</span>
+            </a>
+          </li>
+          <li>
+            <details class="nav-group" open>
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
+                <span>Spending &amp; Budget</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/spending">Spending History</a></li>
+                <li><a class="nav-link nav-sublink" href="/budget" aria-current="page">Budgeting</a></li>
+                <li><a class="nav-link nav-sublink" href="/reports">Spending Report</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <details class="nav-group">
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
+                <span>Saving</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/savings">Savings</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <details class="nav-group">
+              <summary class="nav-link nav-group-toggle">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+                <span>Etc</span>
+                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </summary>
+              <ul class="nav-sublist">
+                <li><a class="nav-link nav-sublink" href="/categories">Categories</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <a class="nav-link" href="/workspace">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+              <span>Workspace</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>New entry</span>
+        <span class="kbd-hint">N</span>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h1 class="page-title">Budget &amp; Habits</h1>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-primary topbar-hide-mobile" data-action="add-spending">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+            <span>Add spending</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-icon" id="btn-theme-toggle" aria-label="Toggle theme"></button>
+          <button type="button" class="btn btn-ghost" id="btn-logout">Log out</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div class="banner-error" id="budget-error" role="alert" hidden></div>
+
+        <section class="card" aria-label="Cycle selector and income controls">
+          <div class="preset-row">
+            <div class="cycle-picker-group">
+              <label class="field-label" for="budget-cycle-select">Cycle</label>
+              <select class="select" id="budget-cycle-select" aria-label="Select billing cycle"></select>
+              <span class="status-pill" id="budget-pace-pill">&mdash;</span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-toggle-income-editor" aria-expanded="false">
+              Edit salary &amp; goals
+            </button>
+          </div>
+        </section>
+
+        <section class="card" id="income-editor-card" aria-label="Salary and cycle income settings" hidden>
+          <div class="budget-forms-grid">
+            <form id="profile-budget-form" class="form-stack budget-form-pane" novalidate>
+              <div>
+                <h2 class="h2">Default Salary &amp; Savings Goal</h2>
+                <div class="muted small">Used for every 25th&ndash;24th cycle unless overridden.</div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" id="label-monthly-salary" for="input-monthly-salary">Monthly Salary (IDR)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-monthly-salary" type="text" inputmode="numeric" autocomplete="off" placeholder="10.000.000" aria-describedby="err-monthlySalary">
+                </div>
+                <div class="muted small tabular" id="member-salaries-note" hidden></div>
+                <div class="field-error" id="err-monthlySalary" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-savings-target">Savings Target (IDR)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-savings-target" type="text" inputmode="numeric" autocomplete="off" placeholder="2.000.000" aria-describedby="err-savingsTarget">
+                </div>
+                <div class="quick-pills" aria-label="Savings presets">
+                  <button type="button" class="btn btn-ghost btn-xs" data-savings-pct="0">0%</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-savings-pct="10">10%</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-savings-pct="20">20%</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-savings-pct="30">30%</button>
+                </div>
+                <div class="muted small" id="profile-spendable-preview">Spendable budget: Rp 0</div>
+                <div class="field-error" id="err-savingsTarget" aria-live="polite"></div>
+              </div>
+
+              <div>
+                <button type="submit" class="btn btn-primary" id="btn-save-profile">Save defaults</button>
+              </div>
+            </form>
+
+            <form id="cycle-income-form" class="form-stack budget-form-pane" novalidate>
+              <div>
+                <h2 class="h2" id="cycle-override-heading">Cycle Adjustment</h2>
+                <div class="muted small">Extra income or one-off salary override for this cycle only.</div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-extra-income">Extra Income (IDR)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-extra-income" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="err-extraIncome">
+                </div>
+                <div class="field-error" id="err-extraIncome" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-salary-override">Salary Override (optional)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix">Rp</span>
+                  <input class="input" id="input-salary-override" type="text" inputmode="numeric" autocomplete="off" placeholder="Uses default salary" aria-describedby="err-salaryOverride">
+                </div>
+                <div class="field-error" id="err-salaryOverride" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-cycle-note">Note (optional)</label>
+                <input class="input" id="input-cycle-note" type="text" maxlength="200" placeholder="e.g. THR, bonus">
+              </div>
+
+              <div class="topbar-actions">
+                <button type="submit" class="btn btn-secondary" id="btn-save-cycle-income">Save adjustment</button>
+                <button type="button" class="btn btn-ghost" id="btn-clear-cycle-income" hidden>Reset</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="stats-row" aria-label="Budget overview metrics">
+          <div class="card stat-tile">
+            <span class="overline">Cycle Income</span>
+            <span class="stat-value hero" id="bstat-income">Rp 0</span>
+            <span class="stat-caption" id="bstat-income-caption">Set salary above</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Spendable Budget</span>
+            <span class="stat-value" id="bstat-remaining">Rp 0</span>
+            <span class="stat-caption" id="bstat-budget-caption">0% used</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Safe Daily Spend</span>
+            <span class="stat-value" id="bstat-safe-daily">Rp 0</span>
+            <span class="stat-caption" id="bstat-safe-caption">&mdash;</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline" id="bstat-savings-label">Projected Savings</span>
+            <span class="stat-value" id="bstat-savings">Rp 0</span>
+            <span class="stat-caption" id="bstat-savings-caption">&mdash;</span>
+          </div>
+        </section>
+
+        <section class="card" id="allocation-card" aria-label="Income allocation bar">
+          <div class="card-header">
+            <h2 class="h2">Allocation</h2>
+            <span class="muted small" id="allocation-summary-label">&mdash;</span>
+          </div>
+          <div class="allocation-bar" id="allocation-bar" role="img" aria-label="Income split"></div>
+          <div class="allocation-legend" id="allocation-legend"></div>
+        </section>
+
+        <section class="card" aria-label="Spending habits">
+          <div class="card-header">
+            <h2 class="h2">Habits</h2>
+            <span class="muted small" id="habits-range-caption">&mdash;</span>
+          </div>
+          <div class="takeaways-list" id="habits-takeaways"></div>
+        </section>
+
+        <section class="stats-row" aria-label="Habit metrics">
+          <div class="card stat-tile">
+            <span class="overline">Vs Previous Cycle</span>
+            <span class="stat-value" id="hstat-pace-diff">&mdash;</span>
+            <span class="stat-caption" id="hstat-pace-caption">Same-day pace</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Weekend vs Weekday</span>
+            <span class="stat-value" id="hstat-weekend">&mdash;</span>
+            <span class="stat-caption" id="hstat-weekend-caption">Daily average</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">No-Spend Days</span>
+            <span class="stat-value" id="hstat-nospend">0</span>
+            <span class="stat-caption" id="hstat-nospend-caption">Zero-spend days</span>
+          </div>
+          <div class="card stat-tile">
+            <span class="overline">Top Category</span>
+            <span class="stat-value" id="hstat-top-cat">&mdash;</span>
+            <span class="stat-caption" id="hstat-top-caption">No entries yet</span>
+          </div>
+        </section>
+
+        <section class="habits-charts-row" aria-label="Spending habit charts">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="h2">6-Cycle Trend</h2>
+            </div>
+            <div class="chart-container">
+              <canvas id="budget-history-chart" aria-label="Six cycle income and spending comparison" role="img"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2 class="h2">By Weekday (Avg / Day)</h2>
+            </div>
+            <div class="chart-container">
+              <canvas id="budget-weekday-chart" aria-label="Average spending by day of week" role="img"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Per-category monthly budgets">
+          <div class="card-header">
+            <div>
+              <h2 class="h2">Category Limits</h2>
+              <div class="muted small" id="cat-allocation-caption">Optional monthly limits (fires 80% &amp; 100% Discord alerts).</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-save-cat-budgets">Save limits</button>
+          </div>
+          <div class="cat-budget-list" id="cat-budget-list"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <button type="button" class="fab-add" data-action="add-spending" aria-label="Add spending">+</button>
+
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <a href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+      <span>Dashboard</span>
+    </a>
+    <a href="/spending">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+      <span>Spending</span>
+    </a>
+    <a href="/budget" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
+      <span>Budget</span>
+    </a>
+    <a href="/savings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
+      <span>Savings</span>
+    </a>
+    <a href="/reports">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
+      <span>Reports</span>
+    </a>
+    <a href="/categories">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+      <span>Categories</span>
+    </a>
+  </nav>
+
+  <script src="/vendor/chart.umd.js?v=4"></script>
+  <script type="module" src="/js/budget.js?v=5"></script>
+</body>
+</html>
