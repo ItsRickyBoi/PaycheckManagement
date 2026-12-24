@@ -33,7 +33,7 @@ function buildExpensesService(db, notificationsService, budgetsService) {
     return mapExpense(db.prepare(selectByIdSql).get(workspaceId, id));
   }
 
-  function list(workspaceId, { start, end, categoryId, q, page = 1, pageSize = 25 } = {}) {
+  function list(workspaceId, { start, end, categoryId, memberId, q, page = 1, pageSize = 25 } = {}) {
     const clauses = ['e.workspace_id = ?'];
     const params = [workspaceId];
 
@@ -48,6 +48,10 @@ function buildExpensesService(db, notificationsService, budgetsService) {
     if (categoryId) {
       clauses.push('e.category_id = ?');
       params.push(categoryId);
+    }
+    if (memberId) {
+      clauses.push('e.user_id = ?');
+      params.push(memberId);
     }
     if (q) {
       const escaped = String(q).replace(/[\\%_]/g, '\\$&');
@@ -79,9 +83,16 @@ function buildExpensesService(db, notificationsService, budgetsService) {
       )
       .all(...params, pageSize, offset);
 
-    const memberCount = Number(
-      db.prepare('SELECT COUNT(*) AS c FROM users WHERE workspace_id = ?').get(workspaceId)?.c || 1,
-    );
+    const members = db
+      .prepare(
+        `
+        SELECT id, COALESCE(display_name, username) AS displayName, handle, workspace_role AS role
+        FROM users
+        WHERE workspace_id = ?
+        ORDER BY CASE workspace_role WHEN 'owner' THEN 0 ELSE 1 END, id ASC
+      `,
+      )
+      .all(workspaceId);
 
     const total = Number(agg.total || 0);
     return {
@@ -91,7 +102,8 @@ function buildExpensesService(db, notificationsService, budgetsService) {
       page,
       pageSize,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
-      memberCount,
+      memberCount: members.length,
+      members,
     };
   }
 

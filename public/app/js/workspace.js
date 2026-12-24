@@ -1,16 +1,68 @@
 import { api, setCsrfToken } from './api.js?v=4';
-import { initShell, showToast } from './shell.js?v=4';
+import { initShell, showToast } from './shell.js?v=7';
 
 let state = null;
+let latestRawAiToken = null;
 
-function renderIncomingInvites(invites) {
+function formatAiTimestamp(iso) {
+  if (!iso) return 'never used';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function renderAiToken(meta) {
+  const statusEl = document.getElementById('ai-token-status');
+  const actionsEl = document.getElementById('ai-token-actions');
+  const genBtn = document.getElementById('btn-generate-ai-token');
+  const revBtn = document.getElementById('btn-revoke-ai-token');
+  if (!statusEl) return;
+
+  if (meta.configured) {
+    statusEl.textContent = `Active (${meta.prefix}…) · Last used: ${formatAiTimestamp(meta.lastUsedAt)}`;
+  } else {
+    statusEl.textContent = 'Not configured · Generate a token to connect Google Colab';
+  }
+
+  actionsEl.hidden = !meta.canManage;
+  genBtn.textContent = meta.configured ? 'Rotate token' : 'Generate token';
+  revBtn.hidden = !meta.configured;
+}
+
+async function loadAiToken() {
+  try {
+    const meta = await api.get('/api/ai/token');
+    renderAiToken(meta);
+  } catch {
+    const statusEl = document.getElementById('ai-token-status');
+    if (statusEl) statusEl.textContent = 'Could not load AI token status';
+  }
+}
+
+function renderIncomingInvites(invites, dataSummary) {
   const card = document.getElementById('incoming-invites-card');
   const wrap = document.getElementById('incoming-invites-wrap');
+  const warn = document.getElementById('invite-data-warning');
   wrap.replaceChildren();
 
   if (!invites || invites.length === 0) {
     card.hidden = true;
+    if (warn) warn.hidden = true;
     return;
+  }
+
+  if (warn && dataSummary?.hasData) {
+    const parts = [];
+    if (dataSummary.expenseCount > 0) {
+      parts.push(`${dataSummary.expenseCount} expense${dataSummary.expenseCount === 1 ? '' : 's'}`);
+    }
+    if (dataSummary.holdingCount > 0) {
+      parts.push(`${dataSummary.holdingCount} saving holding${dataSummary.holdingCount === 1 ? '' : 's'}`);
+    }
+    warn.textContent = `Heads up: accepting an invitation leaves your current personal workspace (${parts.join(' and ')} will not be moved over and will be discarded).`;
+    warn.hidden = false;
+  } else if (warn) {
+    warn.hidden = true;
   }
 
   card.hidden = false;
@@ -201,12 +253,22 @@ function renderAll(data) {
 
   document.getElementById('invite-form').hidden = !isOwner;
 
-  renderIncomingInvites(data.incomingInvites);
+  renderIncomingInvites(data.incomingInvites, data.personalDataSummary);
   renderMembers(data);
   renderOutgoingInvites(data.outgoingInvites, isOwner);
 }
 
 async function respondInvite(inviteId, action, btn) {
+  if (action === 'accept' && state?.personalDataSummary?.hasData) {
+    const s = state.personalDataSummary;
+    const parts = [];
+    if (s.expenseCount > 0) parts.push(`${s.expenseCount} expense(s)`);
+    if (s.holdingCount > 0) parts.push(`${s.holdingCount} saving holding(s)`);
+    const ok = window.confirm(
+      `Joining this workspace will switch you out of your personal workspace.\n\nYour existing ${parts.join(' and ')} will NOT be transferred and will be removed.\n\nContinue?`,
+    );
+    if (!ok) return;
+  }
   btn.disabled = true;
   try {
     const data = await api.post(`/api/workspace/invites/${inviteId}/respond`, { action });
@@ -407,8 +469,61 @@ function wireEvents() {
       btn.disabled = false;
     }
   });
+
+  document.getElementById('btn-generate-ai-token').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-generate-ai-token');
+    if (btn.textContent === 'Rotate token') {
+      if (!window.confirm('Rotate Colab AI token? Any existing token will stop working immediately.')) {
+        return;
+      }
+    }
+    btn.disabled = true;
+    try {
+      const res = await api.post('/api/ai/token', {});
+      latestRawAiToken = res.token;
+      renderAiToken(res);
+      document.getElementById('ai-token-raw').textContent = res.token;
+      document.getElementById('ai-token-reveal').hidden = false;
+      showToast('AI token generated — copy it to Colab Secrets now', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not generate AI token', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-revoke-ai-token').addEventListener('click', async () => {
+    if (!window.confirm('Revoke the Colab AI token? Colab will no longer be able to connect.')) {
+      return;
+    }
+    const btn = document.getElementById('btn-revoke-ai-token');
+    btn.disabled = true;
+    try {
+      const res = await api.del('/api/ai/token');
+      latestRawAiToken = null;
+      document.getElementById('ai-token-reveal').hidden = true;
+      document.getElementById('ai-token-raw').textContent = '';
+      renderAiToken(res);
+      showToast('AI token revoked', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not revoke AI token', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-copy-ai-token').addEventListener('click', async () => {
+    if (!latestRawAiToken) return;
+    try {
+      await navigator.clipboard.writeText(latestRawAiToken);
+      showToast('Copied AI token', 'success');
+    } catch {
+      showToast('Select and copy the token manually', 'error');
+    }
+  });
 }
 
 initShell();
 wireEvents();
 loadWorkspace();
+loadAiToken();

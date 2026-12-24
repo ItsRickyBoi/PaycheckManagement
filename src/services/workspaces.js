@@ -76,13 +76,59 @@ function buildWorkspacesService(db) {
       )
       .all(userId);
 
+    let personalDataSummary = null;
+    if (incomingInvites.length > 0 && me.workspaceId) {
+      const expenseCount = Number(
+        db.prepare('SELECT COUNT(*) AS c FROM expenses WHERE workspace_id = ?').get(me.workspaceId)?.c || 0,
+      );
+      const holdingCount = Number(
+        db
+          .prepare('SELECT COUNT(*) AS c FROM savings_holdings WHERE workspace_id = ?')
+          .get(me.workspaceId)?.c || 0,
+      );
+      personalDataSummary = {
+        expenseCount,
+        holdingCount,
+        memberCount: members.length,
+        hasData: expenseCount > 0 || holdingCount > 0,
+      };
+    }
+
     return {
       me,
       workspace,
       members,
       outgoingInvites,
       incomingInvites,
+      personalDataSummary,
     };
+  }
+
+  function syncWorkspaceCombinedSalary(workspaceId) {
+    if (!workspaceId) return;
+    const sumRow = db
+      .prepare('SELECT COALESCE(SUM(monthly_salary), 0) AS total FROM users WHERE workspace_id = ?')
+      .get(workspaceId);
+    const combinedSalary = Number(sumRow?.total || 0);
+    const existing = db
+      .prepare('SELECT workspace_id FROM budget_profiles WHERE workspace_id = ?')
+      .get(workspaceId);
+    if (existing) {
+      db.prepare(
+        `
+        UPDATE budget_profiles
+        SET monthly_salary = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE workspace_id = ?
+      `,
+      ).run(combinedSalary, workspaceId);
+    } else if (combinedSalary > 0) {
+      db.prepare(
+        `
+        INSERT INTO budget_profiles (workspace_id, monthly_salary, savings_target, updated_at)
+        VALUES (?, ?, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      `,
+      ).run(workspaceId, combinedSalary);
+    }
   }
 
   function updateDisplayName(userId, displayName) {
@@ -208,6 +254,7 @@ function buildWorkspacesService(db) {
     db.prepare(
       "UPDATE users SET workspace_id = ?, workspace_role = 'member' WHERE id = ?",
     ).run(invite.workspaceId, userId);
+    syncWorkspaceCombinedSalary(invite.workspaceId);
 
     if (me.workspaceId && me.workspaceId !== invite.workspaceId) {
       const remaining = Number(
@@ -216,6 +263,8 @@ function buildWorkspacesService(db) {
           .get(me.workspaceId)?.c || 0,
       );
       if (remaining === 0) {
+        // Delete expenses first because expenses.workspace_id lacks ON DELETE CASCADE
+        db.prepare('DELETE FROM expenses WHERE workspace_id = ?').run(me.workspaceId);
         db.prepare('DELETE FROM workspaces WHERE id = ?').run(me.workspaceId);
       }
     }
@@ -254,6 +303,8 @@ function buildWorkspacesService(db) {
       "UPDATE users SET workspace_id = ?, workspace_role = 'owner' WHERE id = ?",
     ).run(newWorkspaceId, targetUserId);
     seedDefaultCategories(db, newWorkspaceId);
+    syncWorkspaceCombinedSalary(actor.workspaceId);
+    syncWorkspaceCombinedSalary(newWorkspaceId);
   });
 
   function removeMember(actorUserId, targetUserId) {

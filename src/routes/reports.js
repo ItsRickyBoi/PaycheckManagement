@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const express = require('express');
-const { reportQuerySchema } = require('../validation/schemas');
+const { reportQuerySchema, dashboardQuerySchema } = require('../validation/schemas');
 const { validate } = require('../middleware/errors');
 const { renderReport } = require('../report/renderReport');
 
@@ -20,8 +20,10 @@ function buildReportsRouter({ reportsService, config }) {
   const apiRouter = express.Router();
   const pageRouter = express.Router();
 
-  apiRouter.get('/summary', (req, res) => {
-    const summary = reportsService.getDashboardSummary(req.workspaceId);
+  apiRouter.get('/summary', validate(dashboardQuerySchema, 'query'), (req, res) => {
+    const summary = reportsService.getDashboardSummary(req.workspaceId, {
+      memberId: req.query.memberId,
+    });
     res.json(summary);
   });
 

@@ -1,3 +1,4 @@
+const { HttpError } = require('../middleware/errors');
 const { today, parseISODate, diffDaysInclusive, formatDate } = require('../lib/dates');
 const { cycleFor, presetsFor } = require('../lib/cycle');
 
@@ -254,42 +255,176 @@ function buildReportsService({ db, config, budgetsService, savingsService, getNo
     };
   }
 
-  function getDashboardSummary(workspaceId) {
+  function getDashboardSummary(workspaceId, { memberId = null } = {}) {
     const todayStr = today(config.timezone, nowMs());
     const cycle = cycleFor(todayStr, config.cycleStartDay);
-    const data = getReportData(workspaceId, { start: cycle.start, end: cycle.end });
+
+    const members = db
+      .prepare(
+        `
+        SELECT id, COALESCE(display_name, username) AS displayName, handle, workspace_role AS role
+        FROM users
+        WHERE workspace_id = ?
+        ORDER BY CASE workspace_role WHEN 'owner' THEN 0 ELSE 1 END, id ASC
+      `,
+      )
+      .all(workspaceId);
+
+    let activeMemberId = null;
+    if (memberId) {
+      const found = members.find((m) => m.id === memberId);
+      if (!found) {
+        throw new HttpError(404, 'not_found', 'Workspace member not found');
+      }
+      activeMemberId = found.id;
+    }
+
+    // Always compute workspace-wide per-member spend for the current cycle (includes 0-spend members)
+    const memberAggRows = db
+      .prepare(
+        `
+        SELECT u.id, COALESCE(u.display_name, u.username) AS name, u.handle,
+               u.workspace_role AS role,
+               COUNT(e.id) AS count, COALESCE(SUM(e.amount), 0) AS total
+        FROM users u
+        LEFT JOIN expenses e
+          ON e.workspace_id = u.workspace_id
+         AND e.user_id = u.id
+         AND e.spent_on BETWEEN ? AND ?
+        WHERE u.workspace_id = ?
+        GROUP BY u.id
+        ORDER BY total DESC, CASE u.workspace_role WHEN 'owner' THEN 0 ELSE 1 END, u.id ASC
+      `,
+      )
+      .all(cycle.start, cycle.end, workspaceId);
+    const workspaceCycleTotal = memberAggRows.reduce((acc, r) => acc + Number(r.total || 0), 0);
+    const byMember = memberAggRows.map((m) => {
+      const mTotal = Number(m.total || 0);
+      return {
+        id: m.id,
+        name: m.name,
+        handle: m.handle || null,
+        role: m.role,
+        count: Number(m.count || 0),
+        total: mTotal,
+        percentage:
+          workspaceCycleTotal > 0 ? Math.round((mTotal / workspaceCycleTotal) * 1000) / 10 : 0,
+      };
+    });
+
+    let cycleTotal;
+    let entryCount;
+    let largest;
+    let byCategory;
+    let series;
+
+    if (!activeMemberId) {
+      const data = getReportData(workspaceId, { start: cycle.start, end: cycle.end });
+      cycleTotal = data.totals.total;
+      entryCount = data.totals.count;
+      largest = data.totals.largest;
+      byCategory = data.byCategory;
+      series = data.series;
+    } else {
+      const totalsRow = db
+        .prepare(
+          `
+          SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+          FROM expenses
+          WHERE workspace_id = ? AND user_id = ? AND spent_on BETWEEN ? AND ?
+        `,
+        )
+        .get(workspaceId, activeMemberId, cycle.start, cycle.end);
+      cycleTotal = Number(totalsRow.total || 0);
+      entryCount = Number(totalsRow.count || 0);
+
+      largest =
+        db
+          .prepare(
+            `
+            SELECT e.id, e.amount, e.description, e.spent_on AS spentOn,
+                   c.name AS categoryName, c.color AS categoryColor
+            FROM expenses e
+            JOIN categories c ON c.id = e.category_id
+            WHERE e.workspace_id = ? AND e.user_id = ? AND e.spent_on BETWEEN ? AND ?
+            ORDER BY e.amount DESC, e.spent_on DESC, e.id DESC
+            LIMIT 1
+          `,
+          )
+          .get(workspaceId, activeMemberId, cycle.start, cycle.end) || null;
+
+      const catRows = db
+        .prepare(
+          `
+          SELECT c.id, c.name, c.color,
+                 COUNT(e.id) AS count,
+                 COALESCE(SUM(e.amount), 0) AS total
+          FROM expenses e
+          JOIN categories c ON c.id = e.category_id
+          WHERE e.workspace_id = ? AND e.user_id = ? AND e.spent_on BETWEEN ? AND ?
+          GROUP BY c.id
+          ORDER BY total DESC, c.sort_order ASC
+        `,
+        )
+        .all(workspaceId, activeMemberId, cycle.start, cycle.end);
+      byCategory = catRows.map((c) => {
+        const catTotal = Number(c.total);
+        return {
+          id: c.id,
+          name: c.name,
+          color: c.color,
+          count: Number(c.count),
+          total: catTotal,
+          percentage: cycleTotal > 0 ? Math.round((catTotal / cycleTotal) * 1000) / 10 : 0,
+        };
+      });
+
+      const dailyRows = db
+        .prepare(
+          `
+          SELECT spent_on AS date, COALESCE(SUM(amount), 0) AS total
+          FROM expenses
+          WHERE workspace_id = ? AND user_id = ? AND spent_on BETWEEN ? AND ?
+          GROUP BY spent_on
+          ORDER BY spent_on ASC
+        `,
+        )
+        .all(workspaceId, activeMemberId, cycle.start, cycle.end);
+      series = buildTimeSeries(cycle.start, cycle.end, dailyRows);
+    }
 
     const todayRow = db
       .prepare(
-        'SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM expenses WHERE workspace_id = ? AND spent_on = ?',
+        `SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+         FROM expenses
+         WHERE workspace_id = ? AND spent_on = ?${activeMemberId ? ' AND user_id = ?' : ''}`,
       )
-      .get(workspaceId, todayStr);
+      .get(...(activeMemberId ? [workspaceId, todayStr, activeMemberId] : [workspaceId, todayStr]));
 
     const elapsedEnd = todayStr < cycle.end ? todayStr : cycle.end;
     const elapsedDays = Math.max(1, diffDaysInclusive(cycle.start, elapsedEnd));
-    const dailyAverage = Math.round(data.totals.total / elapsedDays);
+    const dailyAverage = Math.round(cycleTotal / elapsedDays);
 
     const recent = db
       .prepare(
         `
         SELECT e.id, e.amount, e.description, e.spent_on AS spentOn,
                c.id AS categoryId, c.name AS categoryName, c.color AS categoryColor,
+               e.user_id AS createdByUserId,
                COALESCE(u.display_name, u.username) AS createdByName
         FROM expenses e
         JOIN categories c ON c.id = e.category_id
         LEFT JOIN users u ON u.id = e.user_id
-        WHERE e.workspace_id = ?
+        WHERE e.workspace_id = ?${activeMemberId ? ' AND e.user_id = ?' : ''}
         ORDER BY e.spent_on DESC, e.id DESC
         LIMIT 5
       `,
       )
-      .all(workspaceId);
+      .all(...(activeMemberId ? [workspaceId, activeMemberId] : [workspaceId]));
 
-    const memberCount = Number(
-      db.prepare('SELECT COUNT(*) AS c FROM users WHERE workspace_id = ?').get(workspaceId)?.c || 1,
-    );
-
-    const budget = budgetsService ? budgetsService.getCycleSnapshot(workspaceId, todayStr) : null;
+    const budget = budgetsService
+      ? budgetsService.getCycleSnapshot(workspaceId, todayStr, null, activeMemberId)
+      : null;
     if (savingsService && typeof savingsService.ensureFreshNavs === 'function') {
       savingsService.ensureFreshNavs(workspaceId).catch(() => {});
     }
@@ -302,17 +437,20 @@ function buildReportsService({ db, config, budgetsService, savingsService, getNo
       today: todayStr,
       cycle,
       elapsedDays,
-      memberCount,
+      memberCount: members.length,
+      members,
+      selectedMemberId: activeMemberId,
+      byMember,
       totals: {
-        cycleTotal: data.totals.total,
+        cycleTotal,
         todayTotal: Number(todayRow.total || 0),
         todayCount: Number(todayRow.count || 0),
         dailyAverage,
-        entryCount: data.totals.count,
-        largest: data.totals.largest,
+        entryCount,
+        largest,
       },
-      byCategory: data.byCategory,
-      series: data.series,
+      byCategory,
+      series,
       recent,
       budget,
       savings,

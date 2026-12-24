@@ -86,12 +86,44 @@ function buildSecurityMiddleware(config) {
     },
   });
 
+  const aiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: false,
+    keyGenerator: (req) => `ai:${clientIp(req)}`,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: 'rate_limited',
+        message: 'Too many AI API requests. Please try again later.',
+      });
+    },
+  });
+
+  const adminLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: false,
+    keyGenerator: (req) => `admin:${clientIp(req)}`,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: 'rate_limited',
+        message: 'Too many admin requests. Please try again later.',
+      });
+    },
+  });
+
   return {
     helmetMiddleware,
     permissionsPolicy,
     loginIpLimiter,
     inviteLimiter,
     apiLimiter,
+    aiLimiter,
+    adminLimiter,
     clientIp,
   };
 }

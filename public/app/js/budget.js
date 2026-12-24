@@ -12,12 +12,25 @@ import {
   setOnExpenseSaved,
   showToast,
   subscribeLiveUpdates,
-} from './shell.js?v=5';
+} from './shell.js?v=7';
 
 let currentOverview = null;
 let selectedCycleDate = null;
+let selectedMemberId = (() => {
+  const raw = new URLSearchParams(window.location.search).get('memberId');
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+})();
+let editingTargetUserId = null;
 let historyChart = null;
 let weekdayChart = null;
+
+function syncMemberUrl(memberId) {
+  const url = new URL(window.location.href);
+  if (memberId) url.searchParams.set('memberId', String(memberId));
+  else url.searchParams.delete('memberId');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
 
 function readThemeTokens() {
   const s = getComputedStyle(document.documentElement);
@@ -61,10 +74,27 @@ function attachRupiahMask(inputEl, { allowEmpty = true } = {}) {
   });
 }
 
+function getEditingMemberRow() {
+  const list = currentOverview?.memberBreakdown || [];
+  if (!list.length) return null;
+  if (editingTargetUserId) {
+    const match = list.find((m) => m.userId === editingTargetUserId);
+    if (match) return match;
+  }
+  const me = currentOverview?.currentUserId
+    ? list.find((m) => m.userId === currentOverview.currentUserId)
+    : null;
+  return me || list[0];
+}
+
 function getOtherMembersSalary() {
   const p = currentOverview?.profile;
   if (!p) return 0;
-  return Math.max(0, Number(p.monthlySalary || 0) - Number(p.mySalary ?? p.monthlySalary ?? 0));
+  const target = getEditingMemberRow();
+  if (!target) {
+    return Math.max(0, Number(p.monthlySalary || 0) - Number(p.mySalary ?? p.monthlySalary ?? 0));
+  }
+  return Math.max(0, Number(p.monthlySalary || 0) - Number(target.baseSalary || 0));
 }
 
 function updateSpendablePreview() {
@@ -78,7 +108,11 @@ function updateSpendablePreview() {
 
   if (noteEl && members.length > 1) {
     noteEl.hidden = false;
-    const parts = members.map((m) => `${m.displayName}: ${formatRupiah(m.monthlySalary)}`);
+    const editing = getEditingMemberRow();
+    const parts = members.map((m) => {
+      const amt = editing && m.userId === editing.userId ? mySalary : m.monthlySalary;
+      return `${m.displayName}: ${formatRupiah(amt)}`;
+    });
     noteEl.textContent = `Combined workspace salary: ${formatRupiah(combinedSalary)} (${parts.join(' + ')})`;
   } else if (noteEl) {
     noteEl.hidden = true;
@@ -90,7 +124,7 @@ function updateSpendablePreview() {
   }
   const spendable = Math.max(0, combinedSalary - savings);
   const savePct = Math.round((Math.min(savings, combinedSalary) / combinedSalary) * 1000) / 10;
-  preview.textContent = `Spendable budget: ${formatRupiah(spendable)} (${savePct}% savings goal)`;
+  preview.textContent = `Workspace spendable budget: ${formatRupiah(spendable)} (${savePct}% savings goal)`;
 }
 
 function setEditorOpen(open) {
@@ -113,18 +147,25 @@ function populateCycleSelect(selectableCycles, activeStart) {
   }
 }
 
-function populateForms(data) {
+function populateEditorFieldsForMember(data, memberRow) {
   const salaryInput = document.getElementById('input-monthly-salary');
   const salaryLabel = document.getElementById('label-monthly-salary');
   const savingsInput = document.getElementById('input-savings-target');
   const members = data.profile.memberSalaries || [];
-  const mySalary = data.profile.mySalary ?? data.profile.monthlySalary;
+  const isMe = memberRow && data.currentUserId === memberRow.userId;
 
   if (salaryLabel) {
-    salaryLabel.textContent =
-      members.length > 1 ? 'Your Monthly Salary (IDR)' : 'Monthly Salary (IDR)';
+    if (members.length <= 1) {
+      salaryLabel.textContent = 'Monthly Salary (IDR)';
+    } else if (isMe) {
+      salaryLabel.textContent = 'Your Monthly Salary (IDR)';
+    } else {
+      salaryLabel.textContent = `${memberRow?.displayName || 'Member'}'s Monthly Salary (IDR)`;
+    }
   }
-  salaryInput.value = mySalary > 0 ? formatDigits(mySalary) : '';
+
+  const targetSalary = memberRow ? memberRow.baseSalary : (data.profile.mySalary ?? data.profile.monthlySalary);
+  salaryInput.value = targetSalary > 0 ? formatDigits(targetSalary) : '';
   savingsInput.value =
     data.profile.savingsTarget > 0
       ? formatDigits(data.profile.savingsTarget)
@@ -134,7 +175,8 @@ function populateForms(data) {
   updateSpendablePreview();
 
   const heading = document.getElementById('cycle-override-heading');
-  heading.textContent = `Cycle Adjustment (${formatDate(data.cycle.start, { includeYear: false })} – ${formatDate(data.cycle.end, { includeYear: false })})`;
+  const whoSuffix = members.length > 1 && memberRow ? ` · ${memberRow.displayName}` : '';
+  heading.textContent = `Cycle Adjustment (${formatDate(data.cycle.start, { includeYear: false })} – ${formatDate(data.cycle.end, { includeYear: false })}${whoSuffix})`;
 
   const extraInput = document.getElementById('input-extra-income');
   const overrideInput = document.getElementById('input-salary-override');
@@ -142,18 +184,18 @@ function populateForms(data) {
   const clearBtn = document.getElementById('btn-clear-cycle-income');
 
   overrideInput.placeholder =
-    data.profile.monthlySalary > 0
-      ? `Default: ${formatRupiah(data.profile.monthlySalary)}`
+    targetSalary > 0
+      ? `Default: ${formatRupiah(targetSalary)}`
       : 'Uses default salary';
 
-  if (data.cycleOverride) {
+  if (memberRow && memberRow.hasOverride) {
     extraInput.value =
-      data.cycleOverride.extraIncome > 0 ? formatDigits(data.cycleOverride.extraIncome) : '';
+      memberRow.extraIncome > 0 ? formatDigits(memberRow.extraIncome) : '';
     overrideInput.value =
-      data.cycleOverride.salaryOverride !== null
-        ? formatInputZeroOrDigits(data.cycleOverride.salaryOverride)
+      memberRow.salaryOverride !== null
+        ? formatInputZeroOrDigits(memberRow.salaryOverride)
         : '';
-    noteInput.value = data.cycleOverride.note || '';
+    noteInput.value = memberRow.note || '';
     clearBtn.hidden = false;
   } else {
     extraInput.value = '';
@@ -161,6 +203,159 @@ function populateForms(data) {
     noteInput.value = '';
     clearBtn.hidden = true;
   }
+}
+
+function populateForms(data) {
+  const members = data.memberBreakdown || [];
+  const isShared = members.length > 1;
+  const savingsTag = document.getElementById('savings-shared-tag');
+  if (savingsTag) savingsTag.hidden = !isShared;
+
+  const editorField = document.getElementById('editor-member-field');
+  const editorSel = document.getElementById('input-editor-member');
+  const canPickMember = isShared && Boolean(data.canEditAllMembers);
+
+  if (editorField && editorSel) {
+    editorField.hidden = !canPickMember;
+    if (canPickMember) {
+      if (
+        !editingTargetUserId ||
+        !members.some((m) => m.userId === editingTargetUserId)
+      ) {
+        editingTargetUserId = data.selectedMemberId || data.currentUserId || members[0]?.userId || null;
+      }
+      editorSel.replaceChildren();
+      for (const m of members) {
+        const opt = document.createElement('option');
+        opt.value = String(m.userId);
+        opt.textContent =
+          m.userId === data.currentUserId ? `${m.displayName} (you)` : `${m.displayName} (${m.handle})`;
+        if (m.userId === editingTargetUserId) opt.selected = true;
+        editorSel.appendChild(opt);
+      }
+    } else {
+      editingTargetUserId = data.currentUserId || members[0]?.userId || null;
+    }
+  }
+
+  const targetRow = getEditingMemberRow();
+  populateEditorFieldsForMember(data, targetRow);
+}
+
+function renderMemberFilterAndBreakdown(data) {
+  const filterGroup = document.getElementById('budget-member-filter-group');
+  const filterSel = document.getElementById('budget-member-select');
+  const card = document.getElementById('budget-members-card');
+  const wrap = document.getElementById('budget-members-wrap');
+  const catSharedTag = document.getElementById('cat-limits-shared-tag');
+
+  const breakdown = data.memberBreakdown || [];
+  const isShared = breakdown.length > 1;
+
+  if (filterGroup) filterGroup.hidden = !isShared;
+  if (card) card.hidden = !isShared;
+  if (catSharedTag) catSharedTag.hidden = !(isShared && data.isMemberFiltered);
+
+  if (!isShared) return;
+
+  if (filterSel) {
+    filterSel.replaceChildren();
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'All members';
+    filterSel.appendChild(allOpt);
+    for (const m of breakdown) {
+      const opt = document.createElement('option');
+      opt.value = String(m.userId);
+      opt.textContent = m.displayName;
+      if (data.selectedMemberId === m.userId) opt.selected = true;
+      filterSel.appendChild(opt);
+    }
+  }
+
+  if (!wrap) return;
+  wrap.replaceChildren();
+
+  const table = document.createElement('table');
+  table.className = 'data-table';
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th>Member</th>
+        <th class="col-amount">Base Salary</th>
+        <th class="col-amount">Extra / Adj</th>
+        <th class="col-amount">Spent</th>
+        <th class="col-amount">Net</th>
+      </tr>
+    </thead>
+  `;
+  const tbody = document.createElement('tbody');
+
+  for (const m of breakdown) {
+    const tr = document.createElement('tr');
+    tr.className = `row-selectable ${data.selectedMemberId === m.userId ? 'is-active-member' : ''}`.trim();
+    tr.title = 'Click to filter Budget & Habits to this member';
+    tr.addEventListener('click', () => {
+      selectedMemberId = selectedMemberId === m.userId ? null : m.userId;
+      syncMemberUrl(selectedMemberId);
+      refreshBudget(selectedCycleDate);
+    });
+
+    const tdName = document.createElement('td');
+    const nm = document.createElement('div');
+    nm.textContent = m.userId === data.currentUserId ? `${m.displayName} (you)` : m.displayName;
+    const sub = document.createElement('div');
+    sub.className = 'member-cell-sub tabular';
+    sub.textContent = `${m.entryCount} ${m.entryCount === 1 ? 'entry' : 'entries'} · ${m.spendSharePct}% of spend`;
+    tdName.append(nm, sub);
+
+    const tdBase = document.createElement('td');
+    tdBase.className = 'col-amount';
+    tdBase.textContent = formatRupiah(m.baseSalary);
+    if (m.salaryOverride !== null) {
+      const ov = document.createElement('div');
+      ov.className = 'member-cell-sub';
+      ov.textContent = `Override: ${formatRupiah(m.salaryOverride)}`;
+      tdBase.appendChild(ov);
+    }
+
+    const tdExtra = document.createElement('td');
+    tdExtra.className = 'col-amount';
+    if (m.extraIncome > 0) {
+      tdExtra.textContent = `+${formatRupiah(m.extraIncome)}`;
+    } else if (m.salaryOverride !== null) {
+      tdExtra.textContent = 'Override';
+    } else {
+      tdExtra.textContent = '—';
+      tdExtra.classList.add('muted');
+    }
+    if (m.note) {
+      const noteDiv = document.createElement('div');
+      noteDiv.className = 'member-cell-sub';
+      noteDiv.textContent = m.note;
+      tdExtra.appendChild(noteDiv);
+    }
+
+    const tdSpent = document.createElement('td');
+    tdSpent.className = 'col-amount';
+    tdSpent.textContent = formatRupiah(m.spent);
+
+    const tdNet = document.createElement('td');
+    tdNet.className = `col-amount ${m.net < 0 ? 'text-danger' : m.net > 0 ? 'text-success' : ''}`.trim();
+    tdNet.textContent = formatRupiah(m.net);
+    if (m.savingsRatePct !== null) {
+      const pctDiv = document.createElement('div');
+      pctDiv.className = 'member-cell-sub tabular';
+      pctDiv.textContent = `${m.savingsRatePct}%`;
+      tdNet.appendChild(pctDiv);
+    }
+
+    tr.append(tdName, tdBase, tdExtra, tdSpent, tdNet);
+    tbody.appendChild(tr);
+  }
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
 }
 
 function renderOverviewTiles(data) {
@@ -241,12 +436,17 @@ function renderOverviewTiles(data) {
     const netVal = isCurrentCycle ? spending.projectedNetSavings : spending.currentNetSavings;
     const netPct = isCurrentCycle ? spending.projectedSavingsRatePct : spending.savingsRatePct;
     savEl.textContent = formatRupiah(netVal);
+    const goalForColor = data.isMemberFiltered ? 0 : income.savingsTarget;
     savEl.classList.add(
-      netVal < 0 ? 'text-danger' : netVal < income.savingsTarget ? 'text-warning' : 'text-success',
+      netVal < 0 ? 'text-danger' : netVal < goalForColor ? 'text-warning' : 'text-success',
     );
-    savCap.textContent = isCurrentCycle
-      ? `${netPct}% of income (projected spend ${formatRupiah(spending.projectedSpend)})`
-      : `${netPct}% of income kept`;
+    if (data.isMemberFiltered && income.workspaceSavingsTarget > 0) {
+      savCap.textContent = `${netPct}% of member income (workspace goal: ${formatRupiah(income.workspaceSavingsTarget)})`;
+    } else {
+      savCap.textContent = isCurrentCycle
+        ? `${netPct}% of income (projected spend ${formatRupiah(spending.projectedSpend)})`
+        : `${netPct}% of income kept`;
+    }
   } else {
     savEl.textContent = '—';
     savCap.textContent = 'Set monthly salary to track savings rate';
@@ -348,7 +548,7 @@ function renderAllocationBar(data) {
     makeLegend(spentColor, `Spent: ${formatRupiah(spending.spent)}`),
     makeLegend(tokens.muted, `Remaining to spend: ${formatRupiah(remSpendable)}`),
   );
-  if (income.totalIncome > 0) {
+  if (income.totalIncome > 0 && !data.isMemberFiltered) {
     legend.append(makeLegend(tokens.success, `Protected savings: ${formatRupiah(savAmount)}`));
   }
 }
@@ -711,12 +911,133 @@ function renderCategoryBudgets(data) {
   updateCategoryAllocationCaption();
 }
 
+function scorePillClass(score) {
+  if (score >= 75) return 'status-pill status-on_track';
+  if (score >= 50) return 'status-pill status-warning';
+  return 'status-pill status-over';
+}
+
+function renderAiCoach(insight) {
+  const body = document.getElementById('ai-coach-body');
+  const meta = document.getElementById('ai-coach-meta');
+  if (!body || !meta) return;
+  body.replaceChildren();
+
+  if (!insight) {
+    meta.textContent = 'Powered by Google Colab';
+    const row = document.createElement('div');
+    row.className = 'budget-cta-row';
+    const text = document.createElement('span');
+    text.className = 'muted small';
+    text.textContent =
+      'No AI analysis yet. Generate a Colab AI token in Workspace, then run colab/habit_analyzer.ipynb in Google Colab.';
+    const link = document.createElement('a');
+    link.href = '/workspace#ai-token-section';
+    link.className = 'btn btn-secondary';
+    link.textContent = 'Set up Colab token';
+    row.append(text, link);
+    body.appendChild(row);
+    return;
+  }
+
+  const when = new Date(insight.generatedAt);
+  const whenLabel = Number.isNaN(when.getTime())
+    ? insight.generatedAt
+    : when.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  meta.textContent = `${formatDate(insight.periodStart, { includeYear: false })} – ${formatDate(insight.periodEnd)} · ${insight.modelName} · ${whenLabel}`;
+
+  const scoresRow = document.createElement('div');
+  scoresRow.className = 'ai-scores-row';
+
+  const makeScoreBox = (label, score) => {
+    const box = document.createElement('div');
+    box.className = 'ai-score-box';
+    const k = document.createElement('span');
+    k.className = 'muted small';
+    k.textContent = label;
+    const pill = document.createElement('span');
+    pill.className = scorePillClass(score);
+    pill.textContent = `${score}/100`;
+    box.append(k, pill);
+    return box;
+  };
+
+  scoresRow.append(
+    makeScoreBox('Spending Habit', insight.spendingScore),
+    makeScoreBox('Saving Habit', insight.savingScore),
+  );
+  body.appendChild(scoresRow);
+
+  const summaryEl = document.createElement('p');
+  summaryEl.className = 'ai-summary';
+  summaryEl.textContent = insight.summary;
+  body.appendChild(summaryEl);
+
+  if (Array.isArray(insight.findings) && insight.findings.length > 0) {
+    const list = document.createElement('div');
+    list.className = 'takeaways-list';
+    for (const f of insight.findings) {
+      const item = document.createElement('div');
+      const tone = ['positive', 'warning', 'danger'].includes(f.tone) ? `tone-${f.tone}` : '';
+      item.className = `takeaway-item ${tone}`.trim();
+
+      const head = document.createElement('div');
+      head.className = 'ai-finding-head';
+      const tag = document.createElement('span');
+      tag.className = 'status-pill';
+      tag.textContent = f.area;
+      const title = document.createElement('span');
+      title.textContent = f.title;
+      head.append(tag, title);
+
+      const detail = document.createElement('div');
+      detail.className = 'muted small';
+      detail.textContent = f.detail;
+
+      item.append(head, detail);
+      list.appendChild(item);
+    }
+    body.appendChild(list);
+  }
+
+  if (Array.isArray(insight.tips) && insight.tips.length > 0) {
+    const tipsWrap = document.createElement('div');
+    tipsWrap.className = 'ai-tips-wrap';
+    const label = document.createElement('div');
+    label.className = 'overline';
+    label.textContent = 'Next Actions';
+    const ol = document.createElement('ol');
+    ol.className = 'ai-tips-list';
+    for (const tip of insight.tips) {
+      const li = document.createElement('li');
+      li.textContent = tip;
+      ol.appendChild(li);
+    }
+    tipsWrap.append(label, ol);
+    body.appendChild(tipsWrap);
+  }
+}
+
+async function refreshAiCoach() {
+  try {
+    const res = await api.get('/api/ai/latest');
+    const colabLink = document.getElementById('btn-open-colab');
+    if (colabLink && res?.colabUrl) {
+      colabLink.href = res.colabUrl;
+    }
+    renderAiCoach(res?.insight || null);
+  } catch {
+    renderAiCoach(null);
+  }
+}
+
 function renderAll(data) {
   currentOverview = data;
   selectedCycleDate = data.cycle.start;
   populateCycleSelect(data.selectableCycles, data.cycle.start);
   populateForms(data);
   renderOverviewTiles(data);
+  renderMemberFilterAndBreakdown(data);
   renderAllocationBar(data);
   renderHabits(data);
   renderHabitCharts(data);
@@ -727,13 +1048,21 @@ async function refreshBudget(dateParam = selectedCycleDate, { autoOpenIfUnconfig
   const errBanner = document.getElementById('budget-error');
   errBanner.hidden = true;
   try {
-    const query = dateParam ? `?date=${encodeURIComponent(dateParam)}` : '';
-    const data = await api.get(`/api/budget${query}`);
+    const params = new URLSearchParams();
+    if (dateParam) params.set('date', dateParam);
+    if (selectedMemberId) params.set('memberId', String(selectedMemberId));
+    const qs = params.toString();
+    const data = await api.get(`/api/budget${qs ? `?${qs}` : ''}`);
     renderAll(data);
     if (autoOpenIfUnconfigured && !data.configured) {
       setEditorOpen(true);
     }
   } catch (err) {
+    if (selectedMemberId && err.status === 404) {
+      selectedMemberId = null;
+      syncMemberUrl(null);
+      return refreshBudget(dateParam, { autoOpenIfUnconfigured });
+    }
     errBanner.textContent = err.message || 'Could not load budget overview';
     errBanner.hidden = false;
   }
@@ -778,6 +1107,28 @@ function wireInteractions() {
     refreshBudget(selectedCycleDate);
   });
 
+  const memberFilterSel = document.getElementById('budget-member-select');
+  if (memberFilterSel) {
+    memberFilterSel.addEventListener('change', (e) => {
+      const val = Number(e.target.value);
+      selectedMemberId = Number.isInteger(val) && val > 0 ? val : null;
+      syncMemberUrl(selectedMemberId);
+      refreshBudget(selectedCycleDate);
+    });
+  }
+
+  const editorMemberSel = document.getElementById('input-editor-member');
+  if (editorMemberSel) {
+    editorMemberSel.addEventListener('change', (e) => {
+      const val = Number(e.target.value);
+      editingTargetUserId = Number.isInteger(val) && val > 0 ? val : null;
+      const targetRow = getEditingMemberRow();
+      if (currentOverview && targetRow) {
+        populateEditorFieldsForMember(currentOverview, targetRow);
+      }
+    });
+  }
+
   document.getElementById('profile-budget-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     document.getElementById('err-monthlySalary').textContent = '';
@@ -793,10 +1144,19 @@ function wireInteractions() {
       return;
     }
 
+    const payload = { monthlySalary, savingsTarget };
+    if (
+      currentOverview?.canEditAllMembers &&
+      editingTargetUserId &&
+      editingTargetUserId !== currentOverview.currentUserId
+    ) {
+      payload.targetUserId = editingTargetUserId;
+    }
+
     const btn = document.getElementById('btn-save-profile');
     btn.disabled = true;
     try {
-      await api.put('/api/budget/profile', { monthlySalary, savingsTarget });
+      await api.put('/api/budget/profile', payload);
       showToast('Monthly salary & savings goal saved', 'success');
       await refreshBudget(selectedCycleDate);
     } catch (err) {
@@ -823,16 +1183,25 @@ function wireInteractions() {
     const salaryOverride = rawOverride === '' ? null : parseRupiahInput(rawOverride);
     const note = document.getElementById('input-cycle-note').value.trim();
 
+    const payload = {
+      cycleDate: selectedCycleDate || currentOverview.cycle.start,
+      salaryOverride,
+      extraIncome,
+      note,
+    };
+    if (
+      currentOverview?.canEditAllMembers &&
+      editingTargetUserId &&
+      editingTargetUserId !== currentOverview.currentUserId
+    ) {
+      payload.targetUserId = editingTargetUserId;
+    }
+
     const btn = document.getElementById('btn-save-cycle-income');
     btn.disabled = true;
     try {
-      const updated = await api.put('/api/budget/cycle', {
-        cycleDate: selectedCycleDate || currentOverview.cycle.start,
-        salaryOverride,
-        extraIncome,
-        note,
-      });
-      renderAll(updated);
+      await api.put('/api/budget/cycle', payload);
+      await refreshBudget(selectedCycleDate);
       showToast('Cycle income adjustment saved', 'success');
     } catch (err) {
       if (err.fields) {
@@ -851,9 +1220,17 @@ function wireInteractions() {
   document.getElementById('btn-clear-cycle-income').addEventListener('click', async () => {
     const cycleDate = selectedCycleDate || currentOverview?.cycle?.start;
     if (!cycleDate) return;
+    const params = new URLSearchParams({ date: cycleDate });
+    if (
+      currentOverview?.canEditAllMembers &&
+      editingTargetUserId &&
+      editingTargetUserId !== currentOverview.currentUserId
+    ) {
+      params.set('targetUserId', String(editingTargetUserId));
+    }
     try {
-      const updated = await api.del(`/api/budget/cycle?date=${encodeURIComponent(cycleDate)}`);
-      renderAll(updated);
+      await api.del(`/api/budget/cycle?${params.toString()}`);
+      await refreshBudget(selectedCycleDate);
       showToast('Cycle override cleared', 'success');
     } catch (err) {
       showToast(err.message || 'Could not clear override', 'error');
@@ -897,9 +1274,14 @@ window.addEventListener('themechange', () => {
 
 loadShellData().catch(() => {});
 refreshBudget(null, { autoOpenIfUnconfigured: true });
+refreshAiCoach();
 subscribeLiveUpdates(
-  ['expenses', 'categories', 'budget', 'workspace'],
-  () => refreshBudget(selectedCycleDate),
+  ['expenses', 'categories', 'budget', 'workspace', 'ai'],
+  (topic) => {
+    if (topic === 'ai') return refreshAiCoach();
+    if (topic === 'resume') refreshAiCoach();
+    return refreshBudget(selectedCycleDate);
+  },
   {
     isBusy: () =>
       !document.getElementById('salary-card')?.hidden ||

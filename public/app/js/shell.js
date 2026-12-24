@@ -121,6 +121,9 @@ function ensureExpenseModal() {
     </div>
   `;
   document.body.appendChild(backdrop);
+  if (currentUserCache?.appRole === 'super_admin') {
+    injectAdminNavLink(currentPath);
+  }
   return backdrop;
 }
 
@@ -331,7 +334,214 @@ function syncThemeToggleIcon(themeBtn) {
   themeBtn.title = cur === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 }
 
+const MORE_NAV_GROUPS = [
+  {
+    label: 'Spending & Budget',
+    items: [
+      {
+        href: '/reports',
+        label: 'Spending Report',
+        desc: 'Printable cycle reports & exports',
+        icon: '<path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path>',
+      },
+    ],
+  },
+  {
+    label: 'Etc',
+    items: [
+      {
+        href: '/categories',
+        label: 'Categories',
+        desc: 'Manage colors, names & archives',
+        icon: '<path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle>',
+      },
+    ],
+  },
+  {
+    label: 'Workspace',
+    items: [
+      {
+        href: '/workspace',
+        label: 'Workspace & Security',
+        desc: 'Members, invites, password & Colab AI token',
+        icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+      },
+    ],
+  },
+];
+
+function ensureMoreNavSheet() {
+  const backdrop = document.getElementById('more-nav-backdrop');
+  if (backdrop) return backdrop;
+
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  backdrop = document.createElement('div');
+  backdrop.id = 'more-nav-backdrop';
+  backdrop.className = 'modal-backdrop';
+  backdrop.hidden = true;
+
+  const groupsHtml = MORE_NAV_GROUPS.map((group) => {
+    const itemsHtml = group.items
+      .map((item) => {
+        const isCurrent = currentPath === item.href;
+        return `
+          <a class="more-nav-link" href="${item.href}"${isCurrent ? ' aria-current="page"' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.icon}</svg>
+            <span class="more-nav-text">
+              <span class="more-nav-title">${item.label}</span>
+              <span class="more-nav-desc">${item.desc}</span>
+            </span>
+          </a>
+        `;
+      })
+      .join('');
+    return `
+      <div class="more-nav-group">
+        <div class="more-nav-label">${group.label}</div>
+        ${itemsHtml}
+      </div>
+    `;
+  }).join('');
+
+  backdrop.innerHTML = `
+    <div class="modal-panel more-nav-panel" role="dialog" aria-modal="true" aria-labelledby="more-nav-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="more-nav-title">More</h2>
+        <button type="button" class="btn btn-ghost btn-icon" id="more-nav-close" aria-label="Close menu">&times;</button>
+      </div>
+      <nav class="more-nav-list" aria-label="More pages">${groupsHtml}</nav>
+    </div>
+  `;
+  document.body.appendChild(backdrop);
+  if (currentUserCache?.appRole === 'super_admin') {
+    injectAdminNavLink(currentPath);
+  }
+  return backdrop;
+}
+
+function initMobileMoreNav() {
+  const trigger = document.querySelector('[data-action="open-more-nav"]');
+  if (!trigger) return;
+
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isMoreRoute = MORE_NAV_GROUPS.some((g) => g.items.some((i) => i.href === currentPath));
+  if (isMoreRoute) {
+    trigger.setAttribute('aria-current', 'page');
+  }
+
+  let onKeyDown = null;
+
+  const close = () => {
+    const backdrop = document.getElementById('more-nav-backdrop');
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (onKeyDown) {
+      document.removeEventListener('keydown', onKeyDown);
+      onKeyDown = null;
+    }
+    trigger.focus();
+  };
+
+  trigger.addEventListener('click', () => {
+    const backdrop = ensureMoreNavSheet();
+    if (!backdrop.hidden) {
+      close();
+      return;
+    }
+    backdrop.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    backdrop.querySelector('#more-nav-close').onclick = close;
+    backdrop.onclick = (e) => {
+      if (e.target === backdrop) close();
+    };
+    onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const active = backdrop.querySelector('.more-nav-link[aria-current="page"]') || backdrop.querySelector('.more-nav-link');
+    if (active) active.focus();
+  });
+}
+
+let currentUserCache = null;
+let currentUserPromise = null;
+
+export function fetchCurrentUser({ force = false } = {}) {
+  if (!force && currentUserCache) return Promise.resolve(currentUserCache);
+  if (!force && currentUserPromise) return currentUserPromise;
+  currentUserPromise = api
+    .get('/api/auth/me')
+    .then((res) => {
+      currentUserCache = res?.user || null;
+      return currentUserCache;
+    })
+    .catch(() => null)
+    .finally(() => {
+      currentUserPromise = null;
+    });
+  return currentUserPromise;
+}
+
+const ADMIN_NAV_ITEM = {
+  href: '/admin',
+  label: 'Admin',
+  desc: 'Create users, unlock & reset passwords',
+  icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path><path d="m9 12 2 2 4-4"></path>',
+};
+
+function injectAdminNavLink(currentPath) {
+  const navList = document.querySelector('.sidebar .nav-list');
+  if (navList && !navList.querySelector('a[href="/admin"]')) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.className = 'nav-link';
+    a.href = '/admin';
+    if (currentPath === '/admin') a.setAttribute('aria-current', 'page');
+    a.innerHTML = `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ADMIN_NAV_ITEM.icon}</svg><span>${ADMIN_NAV_ITEM.label}</span>`;
+    li.appendChild(a);
+    navList.appendChild(li);
+  }
+
+  const moreNav = document.querySelector('#more-nav-backdrop .more-nav-list');
+  if (moreNav && !moreNav.querySelector('a[href="/admin"]')) {
+    const group = document.createElement('div');
+    group.className = 'more-nav-group';
+    const label = document.createElement('div');
+    label.className = 'more-nav-label';
+    label.textContent = 'Super Admin';
+    const a = document.createElement('a');
+    a.className = 'more-nav-link';
+    a.href = ADMIN_NAV_ITEM.href;
+    if (currentPath === ADMIN_NAV_ITEM.href) a.setAttribute('aria-current', 'page');
+    a.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ADMIN_NAV_ITEM.icon}</svg>
+      <span class="more-nav-text">
+        <span class="more-nav-title">${ADMIN_NAV_ITEM.label}</span>
+        <span class="more-nav-desc">${ADMIN_NAV_ITEM.desc}</span>
+      </span>
+    `;
+    group.append(label, a);
+    moreNav.appendChild(group);
+  }
+
+  if (currentPath === '/admin') {
+    const moreBtn = document.querySelector('[data-action="open-more-nav"]');
+    if (moreBtn) moreBtn.setAttribute('aria-current', 'page');
+  }
+}
+
 export function initShell() {
+  initMobileMoreNav();
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  fetchCurrentUser().then((user) => {
+    if (user && user.appRole === 'super_admin') {
+      injectAdminNavLink(currentPath);
+    }
+  });
   const themeBtn = document.getElementById('btn-theme-toggle');
   if (themeBtn) {
     syncThemeToggleIcon(themeBtn);

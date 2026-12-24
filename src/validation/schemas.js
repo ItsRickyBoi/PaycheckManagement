@@ -50,6 +50,7 @@ const expenseListQuerySchema = z
     start: isoDateField.optional(),
     end: isoDateField.optional(),
     categoryId: z.coerce.number().int().positive().optional(),
+    memberId: z.coerce.number().int().positive().optional(),
     q: z.string().trim().max(200).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -108,8 +109,14 @@ const reportQuerySchema = z
     message: 'Report range cannot exceed 5 years',
   });
 
+const dashboardQuerySchema = z.object({
+  memberId: z.coerce.number().int().positive().optional(),
+});
+
 const budgetQuerySchema = z.object({
   date: isoDateField.optional(),
+  memberId: z.coerce.number().int().positive().optional(),
+  targetUserId: z.coerce.number().int().positive().optional(),
 });
 
 const budgetProfileSchema = z.object({
@@ -123,11 +130,13 @@ const budgetProfileSchema = z.object({
     .int('Savings target must be a whole number in rupiah')
     .min(0, 'Savings target cannot be negative')
     .max(MAX_AMOUNT, 'Amount is too large')
-    .default(0),
+    .optional(),
+  targetUserId: z.number().int().positive().optional(),
 });
 
 const cycleIncomeSchema = z.object({
   cycleDate: isoDateField,
+  targetUserId: z.number().int().positive().optional(),
   salaryOverride: z
     .number({ invalid_type_error: 'Salary override must be a whole number' })
     .int('Must be a whole number in rupiah')
@@ -148,8 +157,7 @@ const cycleIncomeSchema = z.object({
     .min(0, 'Cannot be negative')
     .max(MAX_AMOUNT, 'Amount is too large')
     .nullable()
-    .optional()
-    .transform((v) => (v === undefined ? null : v)),
+    .optional(),
   note: z.string().trim().max(200, 'Note must be 200 characters or fewer').default(''),
 });
 
@@ -265,6 +273,68 @@ const workspaceInviteRespondSchema = z.object({
   action: z.enum(['accept', 'decline']),
 });
 
+const aiFindingSchema = z.object({
+  area: z.enum(['spending', 'saving', 'portfolio', 'anomaly']),
+  tone: z.enum(['positive', 'info', 'warning', 'danger']).default('info'),
+  title: z.string().trim().min(1, 'Finding title is required').max(100),
+  detail: z.string().trim().min(1, 'Finding detail is required').max(320),
+});
+
+const aiInsightCreateSchema = z
+  .object({
+    periodStart: isoDateField,
+    periodEnd: isoDateField,
+    modelName: z.string().trim().min(1, 'Model name is required').max(100),
+    spendingScore: z.number().int().min(0).max(100),
+    savingScore: z.number().int().min(0).max(100),
+    summary: z.string().trim().min(1, 'Summary is required').max(600),
+    findings: z.array(aiFindingSchema).min(1).max(8),
+    tips: z.array(z.string().trim().min(1).max(260)).min(1).max(5),
+    metrics: z
+      .record(
+        z.string().min(1).max(48),
+        z.union([z.number().finite(), z.string().max(80), z.boolean(), z.null()]),
+      )
+      .default({})
+      .refine((obj) => Object.keys(obj).length <= 24, {
+        message: 'Metrics may contain at most 24 keys',
+      }),
+    generatedAt: z
+      .string()
+      .datetime({ offset: true })
+      .optional(),
+  })
+  .refine((d) => d.periodStart <= d.periodEnd, {
+    path: ['periodEnd'],
+    message: 'Period end must not be before period start',
+  });
+
+const adminCreateUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, 'Username is required')
+    .max(64, 'Username must be 64 characters or fewer')
+    .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores, or hyphens'),
+  displayName: z
+    .string()
+    .trim()
+    .max(64, 'Display name must be 64 characters or fewer')
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(256, 'Password is too long'),
+});
+
+const adminResetPasswordSchema = z.object({
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .max(256, 'New password is too long'),
+});
+
 module.exports = {
   loginSchema,
   changePasswordSchema,
@@ -273,6 +343,7 @@ module.exports = {
   categoryCreateSchema,
   categoryUpdateSchema,
   reportQuerySchema,
+  dashboardQuerySchema,
   budgetQuerySchema,
   budgetProfileSchema,
   cycleIncomeSchema,
@@ -286,4 +357,7 @@ module.exports = {
   workspaceRenameSchema,
   workspaceInviteSchema,
   workspaceInviteRespondSchema,
+  aiInsightCreateSchema,
+  adminCreateUserSchema,
+  adminResetPasswordSchema,
 };

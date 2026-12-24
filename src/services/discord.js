@@ -244,12 +244,22 @@ function buildSavingsReportEmbed({ reportDate, totals, holdings, publicUrl }) {
 
 function buildSecurityAlertEmbed({ event, username, handle, ip, publicUrl }) {
   const isLockout = event === 'lockout';
+  const isAdminReset = event === 'admin_password_reset';
+  const isAdminDelete = event === 'admin_user_deleted';
   const title = isLockout
     ? 'Security Alert: Account Locked (5 Failed Logins)'
-    : 'Security Notice: Password Changed';
+    : isAdminDelete
+      ? 'Security Notice: User Account Deleted'
+      : isAdminReset
+        ? 'Security Notice: Password Reset by Admin'
+        : 'Security Notice: Password Changed';
   const description = isLockout
     ? `Login for **${username}** was temporarily locked for 15 minutes after 5 failed attempts.`
-    : `Password was updated for **${username}** and all other active sessions were logged out.`;
+    : isAdminDelete
+      ? `Account **${username}** was deleted by the super admin and all active sessions were revoked.`
+      : isAdminReset
+        ? `Password was reset for **${username}** by the super admin. Lockout cleared and all active sessions were logged out.`
+        : `Password was updated for **${username}** and all other active sessions were logged out.`;
 
   const fields = [
     { name: 'Account', value: handle ? `${username} (${handle})` : String(username), inline: true },
@@ -259,7 +269,7 @@ function buildSecurityAlertEmbed({ event, username, handle, ip, publicUrl }) {
   const embed = {
     title,
     description,
-    color: isLockout ? DANGER_EMBED_COLOR : WARNING_EMBED_COLOR,
+    color: isLockout || isAdminDelete ? DANGER_EMBED_COLOR : WARNING_EMBED_COLOR,
     fields,
   };
   const validUrl = normalizeUrl(publicUrl);

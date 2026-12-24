@@ -6,7 +6,7 @@
   <title>Workspace &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=7"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=13">
 </head>
 <body>
   <div class="app-shell">
@@ -94,6 +94,7 @@
             <h2 class="h2">Pending Invitations</h2>
             <span class="muted small">Accepting switches you to the inviter's shared workspace</span>
           </div>
+          <div class="banner-error" id="invite-data-warning" role="alert" hidden></div>
           <div class="table-wrap" id="incoming-invites-wrap"></div>
         </section>
 
@@ -197,6 +198,26 @@
               <button type="submit" class="btn btn-primary" id="btn-change-password">Update password</button>
             </div>
           </form>
+
+          <div class="ai-divider" id="ai-token-section">
+            <div class="preset-row">
+              <div>
+                <h3 class="overline">Google Colab AI Token</h3>
+                <div class="muted small" id="ai-token-status">Loading token status...</div>
+              </div>
+              <div class="ai-actions-row" id="ai-token-actions" hidden>
+                <button type="button" class="btn btn-secondary" id="btn-generate-ai-token">Generate token</button>
+                <button type="button" class="btn btn-ghost" id="btn-revoke-ai-token" hidden>Revoke</button>
+              </div>
+            </div>
+            <div class="ai-token-box" id="ai-token-reveal" hidden>
+              <div>
+                <div class="small">Save as <code>AI_TOKEN</code> in Google Colab Secrets (shown once):</div>
+                <code class="ai-token-code" id="ai-token-raw"></code>
+              </div>
+              <button type="button" class="btn btn-primary" id="btn-copy-ai-token">Copy token</button>
+            </div>
+          </div>
         </section>
       </main>
     </div>
@@ -219,16 +240,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
       <span>Savings</span>
     </a>
-    <a href="/reports">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
-      <span>Reports</span>
-    </a>
-    <a href="/workspace" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-      <span>Workspace</span>
-    </a>
+    <button type="button" class="bottom-nav-btn" data-action="open-more-nav" aria-haspopup="dialog" aria-expanded="false" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      <span>More</span>
+    </button>
   </nav>
 
-  <script type="module" src="/js/workspace.js?v=2"></script>
+  <script type="module" src="/js/workspace.js?v=6"></script>
 </body>
 </html>

@@ -13,25 +13,83 @@ function round1(val) {
 function buildBudgetsService({ db, config, notificationsService, getNow }) {
   const nowMs = () => (getNow ? getNow() : Date.now());
 
-  function getProfile(workspaceId, currentUserId = null) {
-    const memberRows = db
+  function listWorkspaceMembers(workspaceId) {
+    return db
       .prepare(
         `
-        SELECT id, COALESCE(display_name, username) AS displayName, handle, monthly_salary AS monthlySalary
+        SELECT id, COALESCE(display_name, username) AS displayName, handle,
+               workspace_role AS role, monthly_salary AS monthlySalary
         FROM users
         WHERE workspace_id = ?
         ORDER BY CASE workspace_role WHEN 'owner' THEN 0 ELSE 1 END, id ASC
       `,
       )
-      .all(workspaceId);
+      .all(workspaceId)
+      .map((m) => ({
+        userId: m.id,
+        displayName: m.displayName,
+        handle: m.handle,
+        role: m.role,
+        monthlySalary: Number(m.monthlySalary || 0),
+      }));
+  }
 
-    const memberSalaries = memberRows.map((m) => ({
-      userId: m.id,
-      displayName: m.displayName,
-      handle: m.handle,
-      monthlySalary: Number(m.monthlySalary || 0),
-    }));
+  function resolveMemberFilter(workspaceId, memberId) {
+    if (!memberId) return null;
+    const target = db
+      .prepare('SELECT id FROM users WHERE id = ? AND workspace_id = ?')
+      .get(memberId, workspaceId);
+    if (!target) {
+      throw new HttpError(404, 'not_found', 'Workspace member not found');
+    }
+    return target.id;
+  }
 
+  function resolveEditableMemberId(workspaceId, actorUserId, targetUserId) {
+    const actor = actorUserId
+      ? db
+          .prepare('SELECT id, workspace_role AS role FROM users WHERE id = ? AND workspace_id = ?')
+          .get(actorUserId, workspaceId)
+      : null;
+    const resolvedId = targetUserId || actor?.id || null;
+
+    if (targetUserId && actor && targetUserId !== actor.id) {
+      const target = db
+        .prepare('SELECT id FROM users WHERE id = ? AND workspace_id = ?')
+        .get(targetUserId, workspaceId);
+      if (!target) {
+        throw new HttpError(404, 'not_found', 'Workspace member not found');
+      }
+      if (actor.role !== 'owner') {
+        throw new HttpError(
+          403,
+          'forbidden',
+          "Only the workspace owner can edit another member's salary or cycle income",
+        );
+      }
+      return target.id;
+    }
+
+    if (resolvedId) {
+      const exists = db
+        .prepare('SELECT id FROM users WHERE id = ? AND workspace_id = ?')
+        .get(resolvedId, workspaceId);
+      if (!exists) {
+        throw new HttpError(404, 'not_found', 'Workspace member not found');
+      }
+      return exists.id;
+    }
+
+    const fallback = db
+      .prepare(
+        "SELECT id FROM users WHERE workspace_id = ? ORDER BY CASE workspace_role WHEN 'owner' THEN 0 ELSE 1 END, id ASC LIMIT 1",
+      )
+      .get(workspaceId);
+    return fallback ? fallback.id : null;
+  }
+
+  function getProfile(workspaceId, currentUserId = null) {
+    const memberSalaries = listWorkspaceMembers(workspaceId);
     const combinedSalary = memberSalaries.reduce((acc, m) => acc + m.monthlySalary, 0);
     const me = currentUserId ? memberSalaries.find((m) => m.userId === currentUserId) : null;
     const mySalary = me ? me.monthlySalary : combinedSalary;
@@ -51,138 +109,215 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     };
   }
 
-  const updateProfileTx = db.transaction((workspaceId, { monthlySalary, savingsTarget, userId }) => {
-    const targetUser = userId
-      ? db
-        .prepare('SELECT id FROM users WHERE id = ? AND workspace_id = ?')
-        .get(userId, workspaceId)
-      : db
-        .prepare(
-          "SELECT id FROM users WHERE workspace_id = ? ORDER BY CASE workspace_role WHEN 'owner' THEN 0 ELSE 1 END, id ASC LIMIT 1",
-        )
+  const updateProfileTx = db.transaction(
+    (workspaceId, { monthlySalary, savingsTarget, userId, targetUserId }) => {
+      const resolvedTargetId = resolveEditableMemberId(workspaceId, userId, targetUserId);
+      if (resolvedTargetId) {
+        db.prepare('UPDATE users SET monthly_salary = ? WHERE id = ?').run(
+          monthlySalary,
+          resolvedTargetId,
+        );
+      }
+
+      const sumRow = db
+        .prepare('SELECT COALESCE(SUM(monthly_salary), 0) AS total FROM users WHERE workspace_id = ?')
         .get(workspaceId);
+      const combinedSalary = Number(sumRow?.total || 0);
 
-    if (targetUser) {
-      db.prepare('UPDATE users SET monthly_salary = ? WHERE id = ?').run(
-        monthlySalary,
-        targetUser.id,
-      );
-    }
+      const existingProfile = db
+        .prepare('SELECT savings_target FROM budget_profiles WHERE workspace_id = ?')
+        .get(workspaceId);
+      const effectiveSavingsTarget =
+        savingsTarget !== undefined ? savingsTarget : Number(existingProfile?.savings_target || 0);
 
-    const sumRow = db
-      .prepare('SELECT COALESCE(SUM(monthly_salary), 0) AS total FROM users WHERE workspace_id = ?')
-      .get(workspaceId);
-    const combinedSalary = Number(sumRow?.total || 0);
+      if (combinedSalary > 0 && effectiveSavingsTarget > combinedSalary) {
+        throw new HttpError(
+          400,
+          'validation',
+          'Savings target cannot exceed combined monthly salary',
+          {
+            savingsTarget: 'Savings target cannot exceed combined monthly salary',
+          },
+        );
+      }
 
-    if (combinedSalary > 0 && savingsTarget > combinedSalary) {
-      throw new HttpError(
-        400,
-        'validation',
-        'Savings target cannot exceed combined monthly salary',
-        {
-          savingsTarget: 'Savings target cannot exceed combined monthly salary',
-        },
-      );
-    }
+      db.prepare(
+        `
+        INSERT INTO budget_profiles (workspace_id, monthly_salary, savings_target, updated_at)
+        VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        ON CONFLICT(workspace_id) DO UPDATE SET
+          monthly_salary = excluded.monthly_salary,
+          savings_target = excluded.savings_target,
+          updated_at = excluded.updated_at
+      `,
+      ).run(workspaceId, combinedSalary, effectiveSavingsTarget);
+    },
+  );
 
-    db.prepare(
-      `
-      INSERT INTO budget_profiles (workspace_id, monthly_salary, savings_target, updated_at)
-      VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-      ON CONFLICT(workspace_id) DO UPDATE SET
-        monthly_salary = excluded.monthly_salary,
-        savings_target = excluded.savings_target,
-        updated_at = excluded.updated_at
-    `,
-    ).run(workspaceId, combinedSalary, savingsTarget);
-  });
-
-  function updateProfile(workspaceId, { monthlySalary, savingsTarget, userId } = {}) {
-    updateProfileTx(workspaceId, { monthlySalary, savingsTarget, userId });
+  function updateProfile(workspaceId, { monthlySalary, savingsTarget, userId, targetUserId } = {}) {
+    updateProfileTx(workspaceId, { monthlySalary, savingsTarget, userId, targetUserId });
     return getProfile(workspaceId, userId);
   }
 
-  function getCycleIncome(workspaceId, cycleStart) {
+  function getWorkspaceCycleSavingsOverride(workspaceId, cycleStart) {
     const row = db
       .prepare(
         `
-        SELECT cycle_start, cycle_end, salary_override, extra_income, savings_override, note, updated_at
+        SELECT cycle_start, cycle_end, savings_override, updated_at
         FROM cycle_incomes
         WHERE workspace_id = ? AND cycle_start = ?
       `,
       )
       .get(workspaceId, cycleStart);
-    if (!row) return null;
+    if (!row || row.savings_override === null) return null;
     return {
       cycleStart: row.cycle_start,
       cycleEnd: row.cycle_end,
-      salaryOverride: row.salary_override === null ? null : Number(row.salary_override),
-      extraIncome: Number(row.extra_income || 0),
-      savingsOverride: row.savings_override === null ? null : Number(row.savings_override),
-      note: row.note || '',
+      savingsOverride: Number(row.savings_override),
       updatedAt: row.updated_at,
     };
   }
 
-  function upsertCycleIncome(
-    userId,
-    { cycleDate, salaryOverride = null, extraIncome = 0, savingsOverride = null, note = '' },
-  ) {
-    const cycle = cycleFor(cycleDate, config.cycleStartDay);
-    const profile = getProfile(userId);
-    const baseSalary = salaryOverride !== null ? salaryOverride : profile.monthlySalary;
-    const totalIncome = baseSalary + extraIncome;
-    const effectiveSavings = savingsOverride !== null ? savingsOverride : profile.savingsTarget;
-
-    if (savingsOverride !== null && totalIncome > 0 && effectiveSavings > totalIncome) {
-      throw new HttpError(400, 'validation', 'Savings override cannot exceed cycle income', {
-        savingsOverride: 'Savings override cannot exceed total cycle income',
+  function getMemberCycleIncomeMap(workspaceId, cycleStart) {
+    const rows = db
+      .prepare(
+        `
+        SELECT user_id, cycle_start, cycle_end, salary_override, extra_income, note, updated_at
+        FROM member_cycle_incomes
+        WHERE workspace_id = ? AND cycle_start = ?
+      `,
+      )
+      .all(workspaceId, cycleStart);
+    const map = new Map();
+    for (const r of rows) {
+      map.set(r.user_id, {
+        userId: r.user_id,
+        cycleStart: r.cycle_start,
+        cycleEnd: r.cycle_end,
+        salaryOverride: r.salary_override === null ? null : Number(r.salary_override),
+        extraIncome: Number(r.extra_income || 0),
+        note: r.note || '',
+        updatedAt: r.updated_at,
       });
     }
-
-    const cleanNote = String(note || '').trim();
-    if (salaryOverride === null && extraIncome === 0 && savingsOverride === null && !cleanNote) {
-      db.prepare('DELETE FROM cycle_incomes WHERE workspace_id = ? AND cycle_start = ?').run(
-        userId,
-        cycle.start,
-      );
-      return null;
-    }
-
-    db.prepare(
-      `
-      INSERT INTO cycle_incomes (
-        workspace_id, cycle_start, cycle_end, salary_override, extra_income, savings_override, note, updated_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-      ON CONFLICT(workspace_id, cycle_start) DO UPDATE SET
-        cycle_end = excluded.cycle_end,
-        salary_override = excluded.salary_override,
-        extra_income = excluded.extra_income,
-        savings_override = excluded.savings_override,
-        note = excluded.note,
-        updated_at = excluded.updated_at
-    `,
-    ).run(
-      userId,
-      cycle.start,
-      cycle.end,
-      salaryOverride,
-      extraIncome,
-      savingsOverride,
-      cleanNote,
-    );
-
-    return getCycleIncome(userId, cycle.start);
+    return map;
   }
 
-  function clearCycleIncome(workspaceId, cycleDate) {
+  function getCycleIncome(workspaceId, cycleStart, userId = null) {
+    const wsSav = getWorkspaceCycleSavingsOverride(workspaceId, cycleStart);
+    const memberMap = getMemberCycleIncomeMap(workspaceId, cycleStart);
+    const memberRow = userId
+      ? memberMap.get(userId) || null
+      : memberMap.values().next().value || null;
+    if (!memberRow && !wsSav) return null;
+    return {
+      cycleStart,
+      cycleEnd: memberRow?.cycleEnd || wsSav?.cycleEnd || null,
+      userId: memberRow?.userId || null,
+      salaryOverride: memberRow ? memberRow.salaryOverride : null,
+      extraIncome: memberRow ? memberRow.extraIncome : 0,
+      savingsOverride: wsSav ? wsSav.savingsOverride : null,
+      note: memberRow ? memberRow.note : '',
+      updatedAt: memberRow?.updatedAt || wsSav?.updatedAt || null,
+    };
+  }
+
+  function computeCombinedCycleIncome(workspaceId, cycleStart, members, memberOverrides) {
+    const memberList = members || listWorkspaceMembers(workspaceId);
+    const overrides = memberOverrides || getMemberCycleIncomeMap(workspaceId, cycleStart);
+    let combinedBaseSalary = 0;
+    let combinedExtraIncome = 0;
+    for (const m of memberList) {
+      const ov = overrides.get(m.userId);
+      combinedBaseSalary += ov && ov.salaryOverride !== null ? ov.salaryOverride : m.monthlySalary;
+      combinedExtraIncome += ov ? ov.extraIncome : 0;
+    }
+    return {
+      combinedBaseSalary,
+      combinedExtraIncome,
+      combinedTotalIncome: combinedBaseSalary + combinedExtraIncome,
+    };
+  }
+
+  function upsertCycleIncome(
+    workspaceId,
+    { cycleDate, salaryOverride = null, extraIncome = 0, savingsOverride, note = '', userId, targetUserId },
+  ) {
+    const cycle = cycleFor(cycleDate, config.cycleStartDay);
+    const resolvedTargetId = resolveEditableMemberId(workspaceId, userId, targetUserId);
+    const cleanNote = String(note || '').trim();
+
+    if (resolvedTargetId) {
+      if (salaryOverride === null && extraIncome === 0 && !cleanNote) {
+        db.prepare(
+          'DELETE FROM member_cycle_incomes WHERE workspace_id = ? AND user_id = ? AND cycle_start = ?',
+        ).run(workspaceId, resolvedTargetId, cycle.start);
+      } else {
+        db.prepare(
+          `
+          INSERT INTO member_cycle_incomes (
+            workspace_id, user_id, cycle_start, cycle_end, salary_override, extra_income, note, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+          ON CONFLICT(workspace_id, user_id, cycle_start) DO UPDATE SET
+            cycle_end = excluded.cycle_end,
+            salary_override = excluded.salary_override,
+            extra_income = excluded.extra_income,
+            note = excluded.note,
+            updated_at = excluded.updated_at
+        `,
+        ).run(
+          workspaceId,
+          resolvedTargetId,
+          cycle.start,
+          cycle.end,
+          salaryOverride,
+          extraIncome,
+          cleanNote,
+        );
+      }
+    }
+
+    if (savingsOverride !== undefined) {
+      const { combinedTotalIncome } = computeCombinedCycleIncome(workspaceId, cycle.start);
+      if (savingsOverride !== null && combinedTotalIncome > 0 && savingsOverride > combinedTotalIncome) {
+        throw new HttpError(400, 'validation', 'Savings override cannot exceed cycle income', {
+          savingsOverride: 'Savings override cannot exceed total cycle income',
+        });
+      }
+      if (savingsOverride === null) {
+        db.prepare('DELETE FROM cycle_incomes WHERE workspace_id = ? AND cycle_start = ?').run(
+          workspaceId,
+          cycle.start,
+        );
+      } else {
+        db.prepare(
+          `
+          INSERT INTO cycle_incomes (
+            workspace_id, cycle_start, cycle_end, salary_override, extra_income, savings_override, note, updated_at
+          )
+          VALUES (?, ?, ?, NULL, 0, ?, '', strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+          ON CONFLICT(workspace_id, cycle_start) DO UPDATE SET
+            cycle_end = excluded.cycle_end,
+            savings_override = excluded.savings_override,
+            updated_at = excluded.updated_at
+        `,
+        ).run(workspaceId, cycle.start, cycle.end, savingsOverride);
+      }
+    }
+
+    return getCycleIncome(workspaceId, cycle.start, resolvedTargetId);
+  }
+
+  function clearCycleIncome(workspaceId, cycleDate, { userId, targetUserId } = {}) {
     const targetDate = cycleDate || today(config.timezone, nowMs());
     const cycle = cycleFor(targetDate, config.cycleStartDay);
-    db.prepare('DELETE FROM cycle_incomes WHERE workspace_id = ? AND cycle_start = ?').run(
-      workspaceId,
-      cycle.start,
-    );
+    const resolvedTargetId = resolveEditableMemberId(workspaceId, userId, targetUserId);
+    if (resolvedTargetId) {
+      db.prepare(
+        'DELETE FROM member_cycle_incomes WHERE workspace_id = ? AND user_id = ? AND cycle_start = ?',
+      ).run(workspaceId, resolvedTargetId, cycle.start);
+    }
     return { cleared: true, cycle };
   }
 
@@ -233,25 +368,105 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     return map;
   }
 
-  function getCycleSnapshot(workspaceId, dateStr, currentUserId = null) {
+  function getCycleSnapshot(workspaceId, dateStr, currentUserId = null, memberId = null) {
     const todayStr = today(config.timezone, nowMs());
     const targetDate = dateStr || todayStr;
     const cycle = cycleFor(targetDate, config.cycleStartDay);
+    const activeMemberId = resolveMemberFilter(workspaceId, memberId);
     const profile = getProfile(workspaceId, currentUserId);
-    const cycleOverride = getCycleIncome(workspaceId, cycle.start);
+    const memberOverrides = getMemberCycleIncomeMap(workspaceId, cycle.start);
+    const wsSavingsOverride = getWorkspaceCycleSavingsOverride(workspaceId, cycle.start);
 
-    const baseSalary =
-      cycleOverride && cycleOverride.salaryOverride !== null
-        ? cycleOverride.salaryOverride
-        : profile.monthlySalary;
-    const extraIncome = cycleOverride ? cycleOverride.extraIncome : 0;
+    // Spend per member across the entire workspace for this cycle
+    const memberSpendRows = db
+      .prepare(
+        `
+        SELECT user_id AS userId, COUNT(*) AS entryCount, COALESCE(SUM(amount), 0) AS spent
+        FROM expenses
+        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?
+        GROUP BY user_id
+      `,
+      )
+      .all(workspaceId, cycle.start, cycle.end);
+    const spendByMember = new Map();
+    let workspaceTotalSpent = 0;
+    for (const r of memberSpendRows) {
+      const s = Number(r.spent || 0);
+      workspaceTotalSpent += s;
+      spendByMember.set(r.userId, { spent: s, entryCount: Number(r.entryCount || 0) });
+    }
+
+    const memberBreakdown = profile.memberSalaries.map((m) => {
+      const ov = memberOverrides.get(m.userId) || null;
+      const base = ov && ov.salaryOverride !== null ? ov.salaryOverride : m.monthlySalary;
+      const extra = ov ? ov.extraIncome : 0;
+      const effectiveIncome = base + extra;
+      const sp = spendByMember.get(m.userId) || { spent: 0, entryCount: 0 };
+      const net = effectiveIncome - sp.spent;
+      return {
+        userId: m.userId,
+        displayName: m.displayName,
+        handle: m.handle,
+        role: m.role,
+        baseSalary: m.monthlySalary,
+        salaryOverride: ov ? ov.salaryOverride : null,
+        extraIncome: extra,
+        note: ov ? ov.note : '',
+        hasOverride: Boolean(ov),
+        effectiveIncome,
+        spent: sp.spent,
+        entryCount: sp.entryCount,
+        spendSharePct:
+          workspaceTotalSpent > 0 ? round1((sp.spent / workspaceTotalSpent) * 100) : 0,
+        net,
+        savingsRatePct: effectiveIncome > 0 ? round1((net / effectiveIncome) * 100) : null,
+      };
+    });
+
+    const selectedMember = activeMemberId
+      ? memberBreakdown.find((m) => m.userId === activeMemberId) || null
+      : null;
+
+    const combinedIncome = computeCombinedCycleIncome(
+      workspaceId,
+      cycle.start,
+      profile.memberSalaries,
+      memberOverrides,
+    );
+    const baseSalary = selectedMember
+      ? selectedMember.salaryOverride !== null
+        ? selectedMember.salaryOverride
+        : selectedMember.baseSalary
+      : combinedIncome.combinedBaseSalary;
+    const extraIncome = selectedMember
+      ? selectedMember.extraIncome
+      : combinedIncome.combinedExtraIncome;
     const totalIncome = baseSalary + extraIncome;
-    const rawSavingsTarget =
-      cycleOverride && cycleOverride.savingsOverride !== null
-        ? cycleOverride.savingsOverride
-        : profile.savingsTarget;
-    const savingsTarget = totalIncome > 0 ? Math.min(rawSavingsTarget, totalIncome) : rawSavingsTarget;
-    const spendableFromIncome = Math.max(0, totalIncome - savingsTarget);
+
+    const rawSavingsTarget = wsSavingsOverride
+      ? wsSavingsOverride.savingsOverride
+      : profile.savingsTarget;
+    const workspaceSavingsTarget =
+      combinedIncome.combinedTotalIncome > 0
+        ? Math.min(rawSavingsTarget, combinedIncome.combinedTotalIncome)
+        : rawSavingsTarget;
+    const savingsTarget = activeMemberId
+      ? workspaceSavingsTarget
+      : totalIncome > 0
+        ? Math.min(rawSavingsTarget, totalIncome)
+        : rawSavingsTarget;
+    const workspaceSpendableBudget = Math.max(
+      0,
+      combinedIncome.combinedTotalIncome - workspaceSavingsTarget,
+    );
+    const spendableFromIncome = activeMemberId
+      ? Math.max(0, totalIncome)
+      : Math.max(0, totalIncome - savingsTarget);
+
+    const catParams = [cycle.start, cycle.end];
+    const memberClause = activeMemberId ? 'AND e.user_id = ?' : '';
+    if (activeMemberId) catParams.push(activeMemberId);
+    catParams.push(workspaceId);
 
     const catRows = db
       .prepare(
@@ -267,12 +482,13 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
           ON e.category_id = c.id
          AND e.workspace_id = c.workspace_id
          AND e.spent_on BETWEEN ? AND ?
+         ${memberClause}
         WHERE c.workspace_id = ?
         GROUP BY c.id
         ORDER BY c.archived ASC, c.sort_order ASC, c.id ASC
       `,
       )
-      .all(cycle.start, cycle.end, workspaceId);
+      .all(...catParams);
 
     let spent = 0;
     let entryCount = 0;
@@ -288,7 +504,8 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
 
     const effectiveBudget =
       totalIncome > 0 ? spendableFromIncome : allocatedCategoryTotal > 0 ? allocatedCategoryTotal : 0;
-    const configured = totalIncome > 0 || allocatedCategoryTotal > 0;
+    const configured =
+      combinedIncome.combinedTotalIncome > 0 || totalIncome > 0 || allocatedCategoryTotal > 0;
 
     const totalDays = diffDaysInclusive(cycle.start, cycle.end);
     const isCurrentCycle = todayStr >= cycle.start && todayStr <= cycle.end;
@@ -366,6 +583,9 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
         };
       });
 
+    const cycleOverrideUserId = activeMemberId || currentUserId || profile.memberSalaries[0]?.userId || null;
+    const cycleOverride = getCycleIncome(workspaceId, cycle.start, cycleOverrideUserId);
+
     return {
       configured,
       today: todayStr,
@@ -375,6 +595,20 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
       totalDays,
       elapsedDays,
       daysRemaining,
+      selectedMemberId: activeMemberId,
+      isMemberFiltered: Boolean(activeMemberId),
+      currentUserId: currentUserId || null,
+      canEditAllMembers: Boolean(
+        currentUserId &&
+          profile.memberSalaries.some((m) => m.userId === currentUserId && m.role === 'owner'),
+      ),
+      members: profile.memberSalaries.map((m) => ({
+        id: m.userId,
+        displayName: m.displayName,
+        handle: m.handle,
+        role: m.role,
+      })),
+      memberBreakdown,
       profile,
       cycleOverride,
       income: {
@@ -382,6 +616,8 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
         extraIncome,
         totalIncome,
         savingsTarget,
+        workspaceSavingsTarget,
+        workspaceSpendableBudget,
         spendableBudget: spendableFromIncome,
         effectiveBudget,
         allocatedCategoryTotal,
@@ -409,20 +645,23 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     };
   }
 
-  function buildHabits(userId, snapshot) {
+  function buildHabits(workspaceId, snapshot, memberId = null) {
     const { cycle, elapsedDays, isCurrentCycle, isPastCycle, today: todayStr } = snapshot;
     const effectiveEnd = isCurrentCycle ? todayStr : cycle.end;
+    const userClause = memberId ? ' AND user_id = ?' : '';
+    const baseFilterParams = (start, end) =>
+      memberId ? [workspaceId, start, end, memberId] : [workspaceId, start, end];
 
     const dailyRows = db
       .prepare(
         `
         SELECT spent_on AS date, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
         FROM expenses
-        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?
+        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?${userClause}
         GROUP BY spent_on
       `,
       )
-      .all(userId, cycle.start, effectiveEnd);
+      .all(...baseFilterParams(cycle.start, effectiveEnd));
 
     const byDate = new Map();
     for (const r of dailyRows) {
@@ -488,19 +727,19 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
         `
         SELECT COALESCE(SUM(amount), 0) AS total
         FROM expenses
-        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?
+        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?${userClause}
       `,
       )
-      .get(userId, prev.start, prevCompareEnd);
+      .get(...baseFilterParams(prev.start, prevCompareEnd));
     const prevFullRow = db
       .prepare(
         `
         SELECT COALESCE(SUM(amount), 0) AS total
         FROM expenses
-        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?
+        WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?${userClause}
       `,
       )
-      .get(userId, prev.start, prev.end);
+      .get(...baseFilterParams(prev.start, prev.end));
 
     const prevSamePaceSpent = Number(prevSamePaceRow.total || 0);
     const prevFullSpent = Number(prevFullRow.total || 0);
@@ -517,12 +756,12 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
                  c.name AS categoryName, c.color AS categoryColor
           FROM expenses e
           JOIN categories c ON c.id = e.category_id
-          WHERE e.workspace_id = ? AND e.spent_on BETWEEN ? AND ?
+          WHERE e.workspace_id = ? AND e.spent_on BETWEEN ? AND ?${memberId ? ' AND e.user_id = ?' : ''}
           ORDER BY e.amount DESC, e.spent_on DESC, e.id DESC
           LIMIT 1
         `,
         )
-        .get(userId, cycle.start, cycle.end) || null;
+        .get(...baseFilterParams(cycle.start, cycle.end)) || null;
 
     // Top category by spend
     const sortedCats = [...snapshot.categories]
@@ -641,7 +880,7 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     };
   }
 
-  function buildCycleHistory(userId, anchorCycleStart, count = 6) {
+  function buildCycleHistory(workspaceId, anchorCycleStart, count = 6, memberId = null) {
     const cycles = [];
     let cur = cycleFor(anchorCycleStart, config.cycleStartDay);
     for (let i = 0; i < count; i += 1) {
@@ -650,20 +889,28 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     }
     cycles.reverse();
 
-    const profile = getProfile(userId);
+    const profile = getProfile(workspaceId);
+    const targetMembers = memberId
+      ? profile.memberSalaries.filter((m) => m.userId === memberId)
+      : profile.memberSalaries;
+
     return cycles.map((c) => {
-      const override = getCycleIncome(userId, c.start);
-      const baseSalary =
-        override && override.salaryOverride !== null
-          ? override.salaryOverride
-          : profile.monthlySalary;
-      const extraIncome = override ? override.extraIncome : 0;
+      const overrides = getMemberCycleIncomeMap(workspaceId, c.start);
+      const wsSav = getWorkspaceCycleSavingsOverride(workspaceId, c.start);
+      let baseSalary = 0;
+      let extraIncome = 0;
+      for (const m of targetMembers) {
+        const ov = overrides.get(m.userId);
+        baseSalary += ov && ov.salaryOverride !== null ? ov.salaryOverride : m.monthlySalary;
+        extraIncome += ov ? ov.extraIncome : 0;
+      }
       const totalIncome = baseSalary + extraIncome;
-      const rawSavings =
-        override && override.savingsOverride !== null
-          ? override.savingsOverride
-          : profile.savingsTarget;
-      const savingsTarget = totalIncome > 0 ? Math.min(rawSavings, totalIncome) : rawSavings;
+      const rawSavings = wsSav ? wsSav.savingsOverride : profile.savingsTarget;
+      const savingsTarget = memberId
+        ? 0
+        : totalIncome > 0
+          ? Math.min(rawSavings, totalIncome)
+          : rawSavings;
       const spendableBudget = Math.max(0, totalIncome - savingsTarget);
 
       const spentRow = db
@@ -671,10 +918,10 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
           `
           SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
           FROM expenses
-          WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?
+          WHERE workspace_id = ? AND spent_on BETWEEN ? AND ?${memberId ? ' AND user_id = ?' : ''}
         `,
         )
-        .get(userId, c.start, c.end);
+        .get(...(memberId ? [workspaceId, c.start, c.end, memberId] : [workspaceId, c.start, c.end]));
       const spent = Number(spentRow.total || 0);
       const saved = totalIncome > 0 ? totalIncome - spent : 0;
 
@@ -715,10 +962,11 @@ function buildBudgetsService({ db, config, notificationsService, getNow }) {
     return out;
   }
 
-  function getBudgetOverview(workspaceId, { date, userId } = {}) {
-    const snapshot = getCycleSnapshot(workspaceId, date, userId);
-    const habits = buildHabits(workspaceId, snapshot);
-    const history = buildCycleHistory(workspaceId, snapshot.cycle.start, 6);
+  function getBudgetOverview(workspaceId, { date, userId, memberId } = {}) {
+    const snapshot = getCycleSnapshot(workspaceId, date, userId, memberId);
+    const activeMemberId = snapshot.selectedMemberId;
+    const habits = buildHabits(workspaceId, snapshot, activeMemberId);
+    const history = buildCycleHistory(workspaceId, snapshot.cycle.start, 6, activeMemberId);
     const selectableCycles = getSelectableCycles(6);
 
     return {

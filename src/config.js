@@ -40,6 +40,13 @@ const schema = z.object({
       return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
     }),
   BACKUP_DIR: z.string().min(1).default('./data/backups'),
+  COLAB_NOTEBOOK_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : undefined))
+    .refine((v) => !v || /^https:\/\/colab\.research\.google\.com\//i.test(v), {
+      message: 'COLAB_NOTEBOOK_URL must be a https://colab.research.google.com/ URL',
+    }),
 });
 
 function loadConfig(env = process.env) {
@@ -63,6 +70,7 @@ function loadConfig(env = process.env) {
     cycleStartDay: d.CYCLE_START_DAY,
     publicUrl: d.PUBLIC_URL,
     backupDir: d.BACKUP_DIR,
+    colabNotebookUrl: d.COLAB_NOTEBOOK_URL,
   };
 }
 

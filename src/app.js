@@ -9,6 +9,8 @@ const {
   requireAuthPage,
   buildRequireWorkspaceApi,
   buildRequireWorkspacePage,
+  buildRequireSuperAdminApi,
+  buildRequireSuperAdminPage,
 } = require('./middleware/requireAuth');
 const { buildErrorHandler } = require('./middleware/errors');
 
@@ -18,6 +20,8 @@ const { buildBudgetsService } = require('./services/budgets');
 const { buildSavingsService } = require('./services/savings');
 const { buildReportsService } = require('./services/reports');
 const { buildWorkspacesService } = require('./services/workspaces');
+const { buildAdminService } = require('./services/admin');
+const { buildAiService } = require('./services/ai');
 const { buildEventsHub } = require('./services/events');
 const { buildDiscordService } = require('./services/discord');
 const { buildNotificationsService } = require('./services/notifications');
@@ -31,6 +35,8 @@ const { buildBudgetsRouter } = require('./routes/budgets');
 const { buildSavingsRouter } = require('./routes/savings');
 const { buildReportsRouter } = require('./routes/reports');
 const { buildWorkspacesRouter } = require('./routes/workspaces');
+const { buildAdminRouter } = require('./routes/admin');
+const { buildAiRouters } = require('./routes/ai');
 
 function resolveChartJsFile() {
   const distDir = path.dirname(require.resolve('chart.js'));
@@ -56,6 +62,8 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   const csrf = buildCsrf(config);
   const requireWorkspaceApi = buildRequireWorkspaceApi(db);
   const requireWorkspacePage = buildRequireWorkspacePage(db);
+  const requireSuperAdminApi = buildRequireSuperAdminApi(db);
+  const requireSuperAdminPage = buildRequireSuperAdminPage(db);
 
   const discordService = buildDiscordService({
     webhookUrl: config.discordWebhookUrl,
@@ -71,6 +79,7 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     getNow,
   });
   const workspacesService = buildWorkspacesService(db);
+  const adminService = buildAdminService({ db, config, discordService, logger, getNow });
   const eventsHub = buildEventsHub();
   const categoriesService = buildCategoriesService(db);
   const budgetsService = buildBudgetsService({
@@ -88,6 +97,13 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   });
   const expensesService = buildExpensesService(db, notificationsService, budgetsService);
   const reportsService = buildReportsService({
+    db,
+    config,
+    budgetsService,
+    savingsService,
+    getNow,
+  });
+  const aiService = buildAiService({
     db,
     config,
     budgetsService,
@@ -143,7 +159,9 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   });
 
   // API routes
+  const aiRouters = buildAiRouters({ aiService, eventsHub, security, config });
   app.use('/api', security.apiLimiter);
+  app.use('/api/ai', aiRouters.bearerRouter);
   app.use('/api', csrf.doubleCsrfProtection);
   app.use('/api/auth', buildAuthRouter({ db, config, csrf, security, discordService, logger, getNow }));
 
@@ -192,6 +210,8 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     broadcastOnMutation('savings'),
     buildSavingsRouter({ savingsService, discordService, config, getNow }),
   );
+  app.use('/api/admin', requireSuperAdminApi, buildAdminRouter({ adminService, security }));
+  app.use('/api/ai', requireWorkspaceApi, aiRouters.sessionRouter);
   app.use('/api', requireWorkspaceApi, reportsRouters.apiRouter);
 
   // Authenticated report HTML routes (iframe render and file download)
@@ -219,6 +239,15 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     });
   }
 
+  app.get('/admin', requireSuperAdminPage, (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+    res.sendFile(path.join(appPublicDir, 'admin.html'));
+  });
+  app.get('/admin.html', requireSuperAdminPage, (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+    res.sendFile(path.join(appPublicDir, 'admin.html'));
+  });
+
   app.use(requireAuthPage, express.static(appPublicDir, noStoreStaticOpts));
 
   app.use('/api', (_req, res) => {
@@ -235,12 +264,14 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     discordService,
     notificationsService,
     workspacesService,
+    adminService,
     eventsHub,
     categoriesService,
     budgetsService,
     savingsService,
     expensesService,
     reportsService,
+    aiService,
     scheduler,
   };
 

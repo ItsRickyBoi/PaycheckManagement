@@ -6,7 +6,7 @@
   <title>Dashboard &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=13">
 </head>
 <body>
   <div class="app-shell">
@@ -93,6 +93,17 @@
       <main class="content-wrap">
         <div class="banner-error" id="dashboard-error" role="alert" hidden></div>
 
+        <section class="card" id="dash-member-filter-card" aria-label="Filter dashboard by member" hidden>
+          <div class="member-filter-bar">
+            <div class="member-filter-controls">
+              <label class="field-label" for="dash-member-select">Member</label>
+              <select class="select" id="dash-member-select" aria-label="Filter dashboard by workspace member"></select>
+              <span class="status-pill" id="dash-member-pill" hidden></span>
+            </div>
+            <a href="/spending" class="small" id="dash-member-spending-link">View spending &rarr;</a>
+          </div>
+        </section>
+
         <section class="stats-row" aria-label="Current cycle statistics">
           <div class="card stat-tile">
             <span class="overline">This Cycle Total</span>
@@ -117,6 +128,10 @@
         </section>
 
         <section class="card" id="dash-budget-card" aria-label="Cycle budget pulse"></section>
+
+        <section class="card" id="dash-members-card" aria-label="Spending by member" hidden></section>
+
+        <section class="card" id="dash-ai-card" aria-label="AI Habit Coach summary" hidden></section>
 
         <section class="charts-row" aria-label="Cycle charts">
           <div class="card">
@@ -169,17 +184,13 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
       <span>Savings</span>
     </a>
-    <a href="/reports">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
-      <span>Reports</span>
-    </a>
-    <a href="/categories">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
-      <span>Categories</span>
-    </a>
+    <button type="button" class="bottom-nav-btn" data-action="open-more-nav" aria-haspopup="dialog" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      <span>More</span>
+    </button>
   </nav>
 
   <script src="/vendor/chart.umd.js?v=8"></script>
-  <script type="module" src="/js/dashboard.js?v=12"></script>
+  <script type="module" src="/js/dashboard.js?v=16"></script>
 </body>
 </html>

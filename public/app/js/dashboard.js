@@ -18,11 +18,23 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=5';
+} from './shell.js?v=7';
 
 let categoryChart = null;
 let seriesChart = null;
 let lastSummary = null;
+let selectedMemberId = (() => {
+  const raw = new URLSearchParams(window.location.search).get('memberId');
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+})();
+
+function syncMemberUrl(memberId) {
+  const url = new URL(window.location.href);
+  if (memberId) url.searchParams.set('memberId', String(memberId));
+  else url.searchParams.delete('memberId');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
 
 function readThemeTokens() {
   const s = getComputedStyle(document.documentElement);
@@ -451,6 +463,113 @@ function renderSavingsPulse(savings, ihsg = null) {
   card.appendChild(tableWrap);
 }
 
+function renderMemberFilterAndCard(summary) {
+  const filterCard = document.getElementById('dash-member-filter-card');
+  const select = document.getElementById('dash-member-select');
+  const pill = document.getElementById('dash-member-pill');
+  const spendLink = document.getElementById('dash-member-spending-link');
+  const membersCard = document.getElementById('dash-members-card');
+
+  const members = summary.members || [];
+  const byMember = summary.byMember || [];
+  const isShared = members.length > 1;
+
+  if (filterCard) filterCard.hidden = !isShared;
+  if (membersCard) membersCard.hidden = !isShared;
+  if (!isShared) return;
+
+  if (select) {
+    select.replaceChildren();
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'All members';
+    select.appendChild(allOpt);
+    for (const m of members) {
+      const opt = document.createElement('option');
+      opt.value = String(m.id);
+      opt.textContent = m.displayName;
+      if (summary.selectedMemberId === m.id) opt.selected = true;
+      select.appendChild(opt);
+    }
+  }
+
+  const activeMember = summary.selectedMemberId
+    ? members.find((m) => m.id === summary.selectedMemberId)
+    : null;
+  if (pill) {
+    pill.hidden = !activeMember;
+    pill.textContent = activeMember ? `Showing: ${activeMember.displayName}` : '';
+  }
+  if (spendLink) {
+    spendLink.href = activeMember
+      ? `/spending?memberId=${encodeURIComponent(activeMember.id)}`
+      : '/spending';
+  }
+
+  if (!membersCard) return;
+  membersCard.replaceChildren();
+
+  const header = document.createElement('div');
+  header.className = 'card-header';
+  const h2 = document.createElement('h2');
+  h2.className = 'h2';
+  h2.textContent = 'By Member';
+  const cap = document.createElement('span');
+  cap.className = 'muted small';
+  cap.textContent = 'Current cycle · click to filter';
+  header.append(h2, cap);
+  membersCard.appendChild(header);
+
+  const list = document.createElement('div');
+  list.className = 'member-spend-list';
+
+  for (const m of byMember) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `member-spend-row ${summary.selectedMemberId === m.id ? 'is-active' : ''}`.trim();
+    btn.addEventListener('click', () => {
+      selectedMemberId = selectedMemberId === m.id ? null : m.id;
+      syncMemberUrl(selectedMemberId);
+      refreshDashboard();
+    });
+
+    const top = document.createElement('div');
+    top.className = 'member-spend-top';
+
+    const left = document.createElement('div');
+    const nameEl = document.createElement('span');
+    nameEl.className = 'member-spend-name';
+    nameEl.textContent = m.name;
+    const countEl = document.createElement('span');
+    countEl.className = 'muted small';
+    countEl.textContent = ` · ${m.count} ${m.count === 1 ? 'entry' : 'entries'}`;
+    left.append(nameEl, countEl);
+
+    const vals = document.createElement('div');
+    vals.className = 'member-spend-values tabular';
+    const amt = document.createElement('strong');
+    amt.textContent = formatRupiah(m.total);
+    const pct = document.createElement('span');
+    pct.className = 'muted small';
+    pct.textContent = `${m.percentage}%`;
+    vals.append(amt, pct);
+
+    top.append(left, vals);
+
+    const track = document.createElement('div');
+    track.className = 'progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'progress-fill';
+    fill.style.width = `${Math.min(100, Math.max(0, m.percentage || 0))}%`;
+    track.appendChild(fill);
+
+    btn.append(top, track);
+    list.appendChild(btn);
+  }
+
+  membersCard.appendChild(list);
+}
+
 function renderRecentTable(entries) {
   const wrap = document.getElementById('recent-table-wrap');
   wrap.replaceChildren();
@@ -470,6 +589,7 @@ function renderRecentTable(entries) {
     return;
   }
 
+  const showMemberCol = (lastSummary?.memberCount || 1) > 1;
   const table = document.createElement('table');
   table.className = 'data-table';
   table.innerHTML = `
@@ -478,6 +598,7 @@ function renderRecentTable(entries) {
         <th class="col-date">Date</th>
         <th>Description</th>
         <th>Category</th>
+        ${showMemberCol ? '<th>By</th>' : ''}
         <th class="col-amount">Amount</th>
         <th class="col-actions">Actions</th>
       </tr>
@@ -496,12 +617,6 @@ function renderRecentTable(entries) {
     tdDesc.className = 'col-desc';
     tdDesc.title = row.description;
     tdDesc.textContent = row.description;
-    if ((lastSummary?.memberCount || 1) > 1 && row.createdByName) {
-      const by = document.createElement('span');
-      by.className = 'muted small';
-      by.textContent = ` · ${row.createdByName}`;
-      tdDesc.appendChild(by);
-    }
 
     const tdCat = document.createElement('td');
     tdCat.appendChild(createCategoryChip(row.categoryName, row.categoryColor));
@@ -528,7 +643,16 @@ function renderRecentTable(entries) {
     );
 
     tdActions.append(editBtn, delBtn);
-    tr.append(tdDate, tdDesc, tdCat, tdAmt, tdActions);
+    if (showMemberCol) {
+      const tdBy = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'member-badge';
+      badge.textContent = row.createdByName || '—';
+      tdBy.appendChild(badge);
+      tr.append(tdDate, tdDesc, tdCat, tdBy, tdAmt, tdActions);
+    } else {
+      tr.append(tdDate, tdDesc, tdCat, tdAmt, tdActions);
+    }
     tbody.appendChild(tr);
   }
 
@@ -536,13 +660,59 @@ function renderRecentTable(entries) {
   wrap.appendChild(table);
 }
 
+function renderAiBanner(insight) {
+  const card = document.getElementById('dash-ai-card');
+  if (!card) return;
+  card.replaceChildren();
+
+  if (!insight) {
+    card.hidden = true;
+    return;
+  }
+
+  card.hidden = false;
+  const header = document.createElement('div');
+  header.className = 'card-header';
+
+  const left = document.createElement('div');
+  left.className = 'budget-pulse-title-group';
+  const title = document.createElement('h2');
+  title.className = 'h2';
+  title.textContent = 'AI Habit Coach';
+
+  const scoreCls = (s) =>
+    s >= 75 ? 'status-pill status-on_track' : s >= 50 ? 'status-pill status-warning' : 'status-pill status-over';
+  const spendPill = document.createElement('span');
+  spendPill.className = scoreCls(insight.spendingScore);
+  spendPill.textContent = `Spend ${insight.spendingScore}/100`;
+  const savePill = document.createElement('span');
+  savePill.className = scoreCls(insight.savingScore);
+  savePill.textContent = `Save ${insight.savingScore}/100`;
+  left.append(title, spendPill, savePill);
+
+  const link = document.createElement('a');
+  link.href = '/budget#ai-coach-card';
+  link.className = 'small';
+  link.textContent = 'Full insights →';
+
+  header.append(left, link);
+
+  const summary = document.createElement('p');
+  summary.className = 'ai-summary';
+  summary.textContent = insight.summary;
+
+  card.append(header, summary);
+}
+
 async function refreshDashboard() {
   const errBanner = document.getElementById('dashboard-error');
   errBanner.hidden = true;
   try {
-    const [summary, ihsg] = await Promise.all([
-      api.get('/api/summary'),
+    const q = selectedMemberId ? `?memberId=${encodeURIComponent(selectedMemberId)}` : '';
+    const [summary, ihsg, aiRes] = await Promise.all([
+      api.get(`/api/summary${q}`),
       api.get('/api/savings/ihsg?range=1m').catch(() => null),
+      api.get('/api/ai/latest').catch(() => null),
     ]);
     lastSummary = summary;
 
@@ -567,10 +737,17 @@ async function refreshDashboard() {
       : 'No entries in this cycle';
 
     renderBudgetPulse(summary.budget);
+    renderMemberFilterAndCard(summary);
+    renderAiBanner(aiRes?.insight || null);
     renderSavingsPulse(summary.savings, ihsg);
     renderCharts(summary);
     renderRecentTable(summary.recent);
   } catch (err) {
+    if (selectedMemberId && err.status === 404) {
+      selectedMemberId = null;
+      syncMemberUrl(null);
+      return refreshDashboard();
+    }
     errBanner.textContent = err.message || 'Could not load dashboard';
     errBanner.hidden = false;
   }
@@ -578,13 +755,22 @@ async function refreshDashboard() {
 
 initShell();
 setOnExpenseSaved(() => refreshDashboard());
+const memberSelectEl = document.getElementById('dash-member-select');
+if (memberSelectEl) {
+  memberSelectEl.addEventListener('change', (e) => {
+    const val = Number(e.target.value);
+    selectedMemberId = Number.isInteger(val) && val > 0 ? val : null;
+    syncMemberUrl(selectedMemberId);
+    refreshDashboard();
+  });
+}
 window.addEventListener('themechange', () => {
   if (lastSummary) renderCharts(lastSummary);
 });
 
 loadShellData().catch(() => {});
 refreshDashboard();
-subscribeLiveUpdates(['expenses', 'categories', 'budget', 'savings', 'workspace'], (topic) => {
+subscribeLiveUpdates(['expenses', 'categories', 'budget', 'savings', 'workspace', 'ai'], (topic) => {
   if (topic === 'categories' || topic === 'resume') {
     loadShellData({ force: true }).catch(() => {});
   }

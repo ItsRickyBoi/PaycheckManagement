@@ -106,15 +106,16 @@ async function createOrUpdateUser({
   }
 
   const created = db.transaction(() => {
+    const appRole = totalUsers === 0 ? 'super_admin' : 'user';
     const handle = generateUniqueHandle(db, cleanUser);
     const info = db
       .prepare(
         `
-        INSERT INTO users (username, password_hash, display_name, handle, workspace_role)
-        VALUES (?, ?, ?, ?, 'owner')
+        INSERT INTO users (username, password_hash, display_name, handle, workspace_role, app_role)
+        VALUES (?, ?, ?, ?, 'owner', ?)
       `,
       )
-      .run(cleanUser, hash, cleanDisplay, handle);
+      .run(cleanUser, hash, cleanDisplay, handle, appRole);
     const userId = Number(info.lastInsertRowid);
     const wsInfo = db
       .prepare("INSERT INTO workspaces (name, owner_user_id) VALUES ('Personal', ?)")
@@ -128,6 +129,7 @@ async function createOrUpdateUser({
       displayName: cleanDisplay,
       handle,
       workspaceId,
+      appRole,
       updated: false,
     };
   })();

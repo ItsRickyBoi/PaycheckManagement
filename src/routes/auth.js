@@ -26,7 +26,7 @@ function buildAuthRouter({ db, config, csrf, security, discordService, logger, g
         `
         SELECT id, username, COALESCE(display_name, username) AS displayName,
                handle, workspace_id AS workspaceId, workspace_role AS workspaceRole,
-               created_at AS createdAt
+               app_role AS appRole, created_at AS createdAt
         FROM users
         WHERE id = ?
       `,
@@ -51,7 +51,7 @@ function buildAuthRouter({ db, config, csrf, security, discordService, logger, g
             `
             SELECT id, username, COALESCE(display_name, username) AS displayName,
                    handle, workspace_id AS workspaceId, workspace_role AS workspaceRole,
-                   password_hash, failed_login_count, locked_until
+                   app_role AS appRole, password_hash, failed_login_count, locked_until
             FROM users
             WHERE username = ? OR lower(handle) = lower(?)
           `,
@@ -123,6 +123,7 @@ function buildAuthRouter({ db, config, csrf, security, discordService, logger, g
                 handle: user.handle,
                 workspaceId: user.workspaceId,
                 workspaceRole: user.workspaceRole,
+                appRole: user.appRole,
               },
               csrfToken,
             });

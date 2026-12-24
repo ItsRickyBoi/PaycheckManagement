@@ -7,10 +7,22 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=5';
+} from './shell.js?v=7';
 
 let currentPage = 1;
 const pageSize = 25;
+let selectedMemberId = (() => {
+  const raw = new URLSearchParams(window.location.search).get('memberId');
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? String(n) : '';
+})();
+
+function syncMemberUrl(memberId) {
+  const url = new URL(window.location.href);
+  if (memberId) url.searchParams.set('memberId', String(memberId));
+  else url.searchParams.delete('memberId');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
 
 function buildQuery() {
   const params = new URLSearchParams();
@@ -18,13 +30,45 @@ function buildQuery() {
   params.set('pageSize', String(pageSize));
   const q = document.getElementById('filter-q').value.trim();
   const cat = document.getElementById('filter-category').value;
+  const memberSel = document.getElementById('filter-member');
+  const member = memberSel && memberSel.value ? memberSel.value : selectedMemberId;
   const start = document.getElementById('filter-start').value;
   const end = document.getElementById('filter-end').value;
   if (q) params.set('q', q);
   if (cat) params.set('categoryId', cat);
+  if (member) params.set('memberId', member);
   if (start) params.set('start', start);
   if (end) params.set('end', end);
   return params.toString();
+}
+
+function syncMemberFilterOptions(members) {
+  const field = document.getElementById('filter-member-field');
+  const sel = document.getElementById('filter-member');
+  if (!field || !sel) return;
+
+  const isShared = Array.isArray(members) && members.length > 1;
+  field.hidden = !isShared;
+  if (!isShared) {
+    sel.value = '';
+    selectedMemberId = '';
+    return;
+  }
+
+  const currentVal = sel.value || selectedMemberId;
+  sel.replaceChildren();
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'All members';
+  sel.appendChild(allOpt);
+  for (const m of members) {
+    const opt = document.createElement('option');
+    opt.value = String(m.id);
+    opt.textContent = m.displayName;
+    if (String(m.id) === String(currentVal)) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  selectedMemberId = sel.value;
 }
 
 function renderTable(data) {
@@ -53,6 +97,7 @@ function renderTable(data) {
     return;
   }
 
+  const showMemberCol = (data.memberCount || 1) > 1;
   const table = document.createElement('table');
   table.className = 'data-table';
   table.innerHTML = `
@@ -61,6 +106,7 @@ function renderTable(data) {
         <th class="col-date">Date</th>
         <th>Description</th>
         <th>Category</th>
+        ${showMemberCol ? '<th>By</th>' : ''}
         <th class="col-amount">Amount</th>
         <th class="col-actions">Actions</th>
       </tr>
@@ -79,12 +125,6 @@ function renderTable(data) {
     tdDesc.className = 'col-desc';
     tdDesc.title = row.description;
     tdDesc.textContent = row.description;
-    if (data.memberCount > 1 && row.createdByName) {
-      const by = document.createElement('span');
-      by.className = 'muted small';
-      by.textContent = ` · ${row.createdByName}`;
-      tdDesc.appendChild(by);
-    }
 
     const tdCat = document.createElement('td');
     tdCat.appendChild(createCategoryChip(row.categoryName, row.categoryColor));
@@ -111,7 +151,16 @@ function renderTable(data) {
     );
 
     tdActions.append(editBtn, delBtn);
-    tr.append(tdDate, tdDesc, tdCat, tdAmt, tdActions);
+    if (showMemberCol) {
+      const tdBy = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'member-badge';
+      badge.textContent = row.createdByName || '—';
+      tdBy.appendChild(badge);
+      tr.append(tdDate, tdDesc, tdCat, tdBy, tdAmt, tdActions);
+    } else {
+      tr.append(tdDate, tdDesc, tdCat, tdAmt, tdActions);
+    }
     tbody.appendChild(tr);
   }
 
@@ -124,6 +173,7 @@ async function loadExpenses() {
   errEl.hidden = true;
   try {
     const data = await api.get(`/api/expenses?${buildQuery()}`);
+    syncMemberFilterOptions(data.members);
     renderTable(data);
   } catch (err) {
     errEl.textContent = err.message || 'Could not load spending entries';
@@ -146,6 +196,8 @@ async function init() {
 
   document.getElementById('filter-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    selectedMemberId = document.getElementById('filter-member')?.value || '';
+    syncMemberUrl(selectedMemberId);
     currentPage = 1;
     loadExpenses();
   });
@@ -153,6 +205,10 @@ async function init() {
   document.getElementById('filter-reset').addEventListener('click', () => {
     document.getElementById('filter-q').value = '';
     document.getElementById('filter-category').value = '';
+    const mSel = document.getElementById('filter-member');
+    if (mSel) mSel.value = '';
+    selectedMemberId = '';
+    syncMemberUrl('');
     document.getElementById('filter-start').value = '';
     document.getElementById('filter-end').value = '';
     currentPage = 1;

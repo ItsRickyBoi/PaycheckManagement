@@ -6,7 +6,7 @@
   <title>Reports &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=13">
 </head>
 <body>
   <div class="app-shell">
@@ -148,16 +148,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
       <span>Savings</span>
     </a>
-    <a href="/reports" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
-      <span>Reports</span>
-    </a>
-    <a href="/categories">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
-      <span>Categories</span>
-    </a>
+    <button type="button" class="bottom-nav-btn" data-action="open-more-nav" aria-haspopup="dialog" aria-expanded="false" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      <span>More</span>
+    </button>
   </nav>
 
-  <script type="module" src="/js/reports.js?v=5"></script>
+  <script type="module" src="/js/reports.js?v=7"></script>
 </body>
 </html>

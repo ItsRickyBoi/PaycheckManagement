@@ -6,7 +6,7 @@
   <title>Budget &amp; Habits &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=13">
 </head>
 <body>
   <div class="app-shell">
@@ -100,6 +100,10 @@
               <select class="select" id="budget-cycle-select" aria-label="Select billing cycle"></select>
               <span class="status-pill" id="budget-pace-pill">&mdash;</span>
             </div>
+            <div class="cycle-picker-group" id="budget-member-filter-group" hidden>
+              <label class="field-label" for="budget-member-select">Member</label>
+              <select class="select" id="budget-member-select" aria-label="Filter budget by member"></select>
+            </div>
             <button type="button" class="btn btn-secondary" id="btn-toggle-income-editor" aria-expanded="false">
               Edit salary &amp; goals
             </button>
@@ -107,6 +111,10 @@
         </section>
 
         <section class="card" id="income-editor-card" aria-label="Salary and cycle income settings" hidden>
+          <div class="field" id="editor-member-field" hidden>
+            <label class="field-label" for="input-editor-member">Editing Salary &amp; Cycle Adjustment For</label>
+            <select class="select" id="input-editor-member"></select>
+          </div>
           <div class="budget-forms-grid">
             <form id="profile-budget-form" class="form-stack budget-form-pane" novalidate>
               <div>
@@ -125,7 +133,7 @@
               </div>
 
               <div class="field">
-                <label class="field-label" for="input-savings-target">Savings Target (IDR)</label>
+                <label class="field-label" for="input-savings-target">Savings Target (IDR)<span class="shared-tag" id="savings-shared-tag" hidden>Workspace-shared</span></label>
                 <div class="amount-wrap">
                   <span class="amount-prefix">Rp</span>
                   <input class="input" id="input-savings-target" type="text" inputmode="numeric" autocomplete="off" placeholder="2.000.000" aria-describedby="err-savingsTarget">
@@ -205,6 +213,16 @@
           </div>
         </section>
 
+        <section class="card" id="budget-members-card" aria-label="By member breakdown" hidden>
+          <div class="card-header">
+            <div>
+              <h2 class="h2">By Member</h2>
+              <span class="muted small">Click a row to filter this view by member</span>
+            </div>
+          </div>
+          <div class="table-wrap" id="budget-members-wrap"></div>
+        </section>
+
         <section class="card" id="allocation-card" aria-label="Income allocation bar">
           <div class="card-header">
             <h2 class="h2">Allocation</h2>
@@ -220,6 +238,17 @@
             <span class="muted small" id="habits-range-caption">&mdash;</span>
           </div>
           <div class="takeaways-list" id="habits-takeaways"></div>
+        </section>
+
+        <section class="card" id="ai-coach-card" aria-label="AI Habit Coach">
+          <div class="card-header">
+            <div>
+              <h2 class="h2">AI Habit Coach</h2>
+              <span class="muted small" id="ai-coach-meta">Powered by Google Colab</span>
+            </div>
+            <a class="btn btn-secondary" id="btn-open-colab" href="https://colab.research.google.com/" target="_blank" rel="noopener noreferrer">Run in Colab &#8599;</a>
+          </div>
+          <div id="ai-coach-body"></div>
         </section>
 
         <section class="stats-row" aria-label="Habit metrics">
@@ -267,7 +296,7 @@
         <section class="card" aria-label="Per-category monthly budgets">
           <div class="card-header">
             <div>
-              <h2 class="h2">Category Limits</h2>
+              <h2 class="h2">Category Limits<span class="shared-tag" id="cat-limits-shared-tag" hidden>Workspace-shared</span></h2>
               <div class="muted small" id="cat-allocation-caption">Optional monthly limits (fires 80% &amp; 100% Discord alerts).</div>
             </div>
             <button type="button" class="btn btn-primary" id="btn-save-cat-budgets">Save limits</button>
@@ -297,17 +326,13 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
       <span>Savings</span>
     </a>
-    <a href="/reports">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
-      <span>Reports</span>
-    </a>
-    <a href="/categories">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
-      <span>Categories</span>
-    </a>
+    <button type="button" class="bottom-nav-btn" data-action="open-more-nav" aria-haspopup="dialog" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      <span>More</span>
+    </button>
   </nav>
 
   <script src="/vendor/chart.umd.js?v=4"></script>
-  <script type="module" src="/js/budget.js?v=6"></script>
+  <script type="module" src="/js/budget.js?v=11"></script>
 </body>
 </html>

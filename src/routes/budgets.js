@@ -14,6 +14,7 @@ function buildBudgetsRouter({ budgetsService }) {
     const overview = budgetsService.getBudgetOverview(req.workspaceId, {
       date: req.query.date,
       userId: req.session.userId,
+      memberId: req.query.memberId,
     });
     res.json(overview);
   });
@@ -30,13 +31,15 @@ function buildBudgetsRouter({ budgetsService }) {
   });
 
   router.put('/cycle', validate(cycleIncomeSchema), (req, res) => {
-    const { cycleDate, salaryOverride, extraIncome, savingsOverride, note } = req.body;
+    const { cycleDate, targetUserId, salaryOverride, extraIncome, savingsOverride, note } = req.body;
     budgetsService.upsertCycleIncome(req.workspaceId, {
       cycleDate,
+      targetUserId,
       salaryOverride,
       extraIncome,
       savingsOverride,
       note,
+      userId: req.session.userId,
     });
     const overview = budgetsService.getBudgetOverview(req.workspaceId, {
       date: cycleDate,
@@ -47,10 +50,14 @@ function buildBudgetsRouter({ budgetsService }) {
 
   router.delete('/cycle', validate(budgetQuerySchema, 'query'), (req, res) => {
     const targetDate = req.query.date;
-    budgetsService.clearCycleIncome(req.workspaceId, targetDate || undefined);
+    budgetsService.clearCycleIncome(req.workspaceId, targetDate || undefined, {
+      userId: req.session.userId,
+      targetUserId: req.query.targetUserId,
+    });
     const overview = budgetsService.getBudgetOverview(req.workspaceId, {
       date: targetDate,
       userId: req.session.userId,
+      memberId: req.query.memberId,
     });
     res.json(overview);
   });

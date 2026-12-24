@@ -6,7 +6,7 @@
   <title>Savings &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=7"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=13">
 </head>
 <body>
   <div class="app-shell">
@@ -81,9 +81,6 @@
       <header class="topbar">
         <h1 class="page-title">Savings &amp; Portfolio</h1>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-primary" id="btn-open-deposit">+ Add saving</button>
-          <button type="button" class="btn btn-secondary" id="btn-sync-nav">Sync prices</button>
-          <button type="button" class="btn btn-secondary" id="btn-send-discord">Send report</button>
           <button type="button" class="btn btn-secondary btn-icon" id="btn-theme-toggle" aria-label="Toggle theme"></button>
           <button type="button" class="btn btn-ghost" id="btn-logout">Log out</button>
         </div>
@@ -91,6 +88,12 @@
 
       <main class="content-wrap">
         <div class="banner-error" id="savings-error" role="alert" hidden></div>
+
+        <div class="page-actions-bar" role="group" aria-label="Savings actions">
+          <button type="button" class="btn btn-primary" id="btn-open-deposit">+ Add saving</button>
+          <button type="button" class="btn btn-secondary" id="btn-sync-nav">Sync prices</button>
+          <button type="button" class="btn btn-secondary" id="btn-send-discord">Send report</button>
+        </div>
 
         <section class="stats-row" aria-label="Savings summary">
           <div class="card stat-tile">
@@ -271,17 +274,13 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
       <span>Savings</span>
     </a>
-    <a href="/reports">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
-      <span>Reports</span>
-    </a>
-    <a href="/categories">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
-      <span>Categories</span>
-    </a>
+    <button type="button" class="bottom-nav-btn" data-action="open-more-nav" aria-haspopup="dialog" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      <span>More</span>
+    </button>
   </nav>
 
   <script src="/vendor/chart.umd.js?v=9"></script>
-  <script type="module" src="/js/savings.js?v=13"></script>
+  <script type="module" src="/js/savings.js?v=15"></script>
 </body>
 </html>

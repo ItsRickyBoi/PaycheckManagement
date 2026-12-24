@@ -239,4 +239,179 @@ describe('Workspaces, auto-generated handles, and partner collaboration', () => 
     const partnerBudgetAfter = await partnerAgent.get('/api/budget');
     assert.equal(partnerBudgetAfter.body.profile.monthlySalary, 8_000_000);
   });
+
+  it('tracks per-member cycle incomes, enforces edit permissions, filters views by memberId, and preserves authors on edit', async () => {
+    const rikAgent = request.agent(app);
+    const partnerAgent = request.agent(app);
+
+    const rikLogin = await rikAgent
+      .post('/api/auth/login')
+      .send({ username: 'rik', password: 'correct-horse-battery' });
+    const rikCsrf = rikLogin.body.csrfToken;
+
+    const partnerLogin = await partnerAgent
+      .post('/api/auth/login')
+      .send({ username: partnerUser.handle, password: 'partner-secret-password' });
+    const partnerCsrf = partnerLogin.body.csrfToken;
+
+    // Give Partner personal data before inviting -> invite response warns via personalDataSummary
+    const partnerCats = (await partnerAgent.get('/api/categories')).body.categories;
+    await partnerAgent
+      .post('/api/expenses')
+      .set('x-csrf-token', partnerCsrf)
+      .send({
+        amount: 20_000,
+        description: 'Solo coffee before join',
+        categoryId: partnerCats[0].id,
+        spentOn: '2026-12-09',
+      });
+
+    // Rik sets salary, invites Partner
+    await rikAgent
+      .put('/api/budget/profile')
+      .set('x-csrf-token', rikCsrf)
+      .send({ monthlySalary: 10_000_000, savingsTarget: 2_000_000 });
+    await rikAgent
+      .post('/api/workspace/invites')
+      .set('x-csrf-token', rikCsrf)
+      .send({ handle: partnerUser.handle });
+
+    const partnerWsBefore = await partnerAgent.get('/api/workspace');
+    assert.equal(partnerWsBefore.body.personalDataSummary.expenseCount, 1);
+    assert.equal(partnerWsBefore.body.personalDataSummary.hasData, true);
+    const inviteId = partnerWsBefore.body.incomingInvites[0].id;
+
+    // Accepting with existing personal expenses succeeds cleanly (no FK error)
+    const accepted = await partnerAgent
+      .post(`/api/workspace/invites/${inviteId}/respond`)
+      .set('x-csrf-token', partnerCsrf)
+      .send({ action: 'accept' });
+    assert.equal(accepted.status, 200);
+    assert.equal(
+      db.prepare('SELECT id FROM workspaces WHERE id = ?').get(partnerUser.workspaceId),
+      undefined,
+    );
+
+    // Partner sets own salary; budget_profiles combined stays synced
+    await partnerAgent
+      .put('/api/budget/profile')
+      .set('x-csrf-token', partnerCsrf)
+      .send({ monthlySalary: 6_000_000, savingsTarget: 2_000_000 });
+    assert.equal(
+      db.prepare('SELECT monthly_salary FROM budget_profiles WHERE workspace_id = ?').get(rikUser.workspaceId).monthly_salary,
+      16_000_000,
+    );
+
+    // Partner cannot edit Rik's salary or cycle income (403)
+    const forbiddenProfile = await partnerAgent
+      .put('/api/budget/profile')
+      .set('x-csrf-token', partnerCsrf)
+      .send({ monthlySalary: 1_000_000, targetUserId: rikUser.id });
+    assert.equal(forbiddenProfile.status, 403);
+
+    const forbiddenCycle = await partnerAgent
+      .put('/api/budget/cycle')
+      .set('x-csrf-token', partnerCsrf)
+      .send({ cycleDate: '2026-12-10', extraIncome: 500_000, targetUserId: rikUser.id });
+    assert.equal(forbiddenCycle.status, 403);
+
+    const forbiddenClear = await partnerAgent
+      .delete(`/api/budget/cycle?date=2026-12-10&targetUserId=${rikUser.id}`)
+      .set('x-csrf-token', partnerCsrf);
+    assert.equal(forbiddenClear.status, 403);
+
+    // Per-member cycle income: Rik adds bonus, owner sets Partner bonus via targetUserId
+    await rikAgent
+      .put('/api/budget/cycle')
+      .set('x-csrf-token', rikCsrf)
+      .send({ cycleDate: '2026-12-10', extraIncome: 1_500_000, note: 'Rik bonus' });
+
+    await rikAgent
+      .put('/api/budget/cycle')
+      .set('x-csrf-token', rikCsrf)
+      .send({
+        cycleDate: '2026-12-10',
+        extraIncome: 500_000,
+        note: 'Sara freelance',
+        targetUserId: partnerUser.id,
+      });
+
+    // Log expenses for each member, and have Rik edit Sara's expense -> author stays Sara
+    const rikCats = (await rikAgent.get('/api/categories')).body.categories;
+    await rikAgent
+      .post('/api/expenses')
+      .set('x-csrf-token', rikCsrf)
+      .send({ amount: 300_000, description: 'Rik lunch', categoryId: rikCats[0].id, spentOn: '2026-12-10' });
+
+    const saraExp = await partnerAgent
+      .post('/api/expenses')
+      .set('x-csrf-token', partnerCsrf)
+      .send({ amount: 100_000, description: 'Sara tea', categoryId: rikCats[0].id, spentOn: '2026-12-10' });
+
+    const editedSaraExp = await rikAgent
+      .put(`/api/expenses/${saraExp.body.expense.id}`)
+      .set('x-csrf-token', rikCsrf)
+      .send({ amount: 120_000, description: 'Sara tea + cake', categoryId: rikCats[0].id, spentOn: '2026-12-10' });
+    assert.equal(editedSaraExp.status, 200);
+    assert.equal(editedSaraExp.body.expense.createdByUserId, partnerUser.id);
+    assert.equal(editedSaraExp.body.expense.createdByName, 'Sara');
+
+    // Combined Budget shows both bonuses and full memberBreakdown
+    const allBudget = await rikAgent.get('/api/budget?date=2026-12-10');
+    assert.equal(allBudget.status, 200);
+    assert.equal(allBudget.body.income.baseSalary, 16_000_000);
+    assert.equal(allBudget.body.income.extraIncome, 2_000_000);
+    assert.equal(allBudget.body.income.totalIncome, 18_000_000);
+    assert.equal(allBudget.body.spending.spent, 420_000);
+    assert.equal(allBudget.body.memberBreakdown.length, 2);
+    const saraRow = allBudget.body.memberBreakdown.find((m) => m.userId === partnerUser.id);
+    assert.equal(saraRow.extraIncome, 500_000);
+    assert.equal(saraRow.note, 'Sara freelance');
+    assert.equal(saraRow.spent, 120_000);
+    assert.equal(saraRow.net, 6_380_000);
+
+    // Filtered Budget by memberId slices Income, Spent, Habits, and History
+    const saraBudget = await rikAgent.get(`/api/budget?date=2026-12-10&memberId=${partnerUser.id}`);
+    assert.equal(saraBudget.status, 200);
+    assert.equal(saraBudget.body.isMemberFiltered, true);
+    assert.equal(saraBudget.body.income.totalIncome, 6_500_000);
+    assert.equal(saraBudget.body.spending.spent, 120_000);
+    assert.equal(saraBudget.body.history[saraBudget.body.history.length - 1].spent, 120_000);
+    assert.equal(saraBudget.body.memberBreakdown.length, 2);
+
+    // Clear only Sara's cycle override -> Rik's remains intact
+    await rikAgent
+      .delete(`/api/budget/cycle?date=2026-12-10&targetUserId=${partnerUser.id}`)
+      .set('x-csrf-token', rikCsrf);
+    const afterClear = await rikAgent.get('/api/budget?date=2026-12-10');
+    assert.equal(afterClear.body.income.extraIncome, 1_500_000);
+
+    // Spending memberId filter
+    const saraExpList = await rikAgent.get(`/api/expenses?memberId=${partnerUser.id}`);
+    assert.equal(saraExpList.status, 200);
+    assert.equal(saraExpList.body.items.length, 1);
+    assert.equal(saraExpList.body.items[0].description, 'Sara tea + cake');
+    assert.equal(saraExpList.body.members.length, 2);
+
+    // Dashboard summary memberId filter + byMember includes all members
+    const allDash = await rikAgent.get('/api/summary');
+    assert.equal(allDash.body.totals.cycleTotal, 420_000);
+    assert.equal(allDash.body.byMember.length, 2);
+
+    const saraDash = await rikAgent.get(`/api/summary?memberId=${partnerUser.id}`);
+    assert.equal(saraDash.body.totals.cycleTotal, 120_000);
+    assert.equal(saraDash.body.selectedMemberId, partnerUser.id);
+    assert.equal(saraDash.body.byMember.length, 2);
+
+    // Cross-workspace memberId returns 404
+    const ghostUser = await createOrUpdateUser({
+      db,
+      username: 'ghost',
+      password: 'ghost-secret-password',
+      add: true,
+      cost: 4,
+    });
+    const badDash = await rikAgent.get(`/api/summary?memberId=${ghostUser.id}`);
+    assert.equal(badDash.status, 404);
+  });
 });
