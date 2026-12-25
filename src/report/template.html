@@ -67,7 +67,7 @@
       </div>
     </section>
 
-    <section class="card" aria-label="Category subtotals">
+    <section class="card card-flow" aria-label="Category subtotals">
       <h2>Category Subtotals</h2>
       {{CATEGORY_TABLE_HTML}}
     </section>
@@ -76,7 +76,7 @@
 
     {{SAVINGS_SECTION_HTML}}
 
-    <section class="card" aria-label="All spending entries">
+    <section class="card card-flow" aria-label="All spending entries">
       <h2>Entries ({{ENTRY_COUNT}})</h2>
       {{ENTRIES_TABLE_HTML}}
     </section>
@@ -89,108 +89,162 @@
       var raw = document.getElementById('report-data');
       if (!raw || typeof Chart === 'undefined') return;
       var data = JSON.parse(raw.textContent);
-      var style = getComputedStyle(document.documentElement);
-      var textColor = style.getPropertyValue('--text').trim() || '#E8ECF1';
-      var mutedColor = style.getPropertyValue('--text-muted').trim() || '#93A1B4';
-      var borderColor = style.getPropertyValue('--border').trim() || '#242F3D';
-      var surfaceColor = style.getPropertyValue('--surface').trim() || '#11161C';
-      var surface3Color = style.getPropertyValue('--surface-3').trim() || '#1F2833';
-      var accentColor = style.getPropertyValue('--accent').trim() || '#3B82F6';
       var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       var fmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
       function rp(n) { return 'Rp ' + fmt.format(Math.round(n || 0)); }
 
-      var catCanvas = document.getElementById('categoryChart');
-      if (catCanvas && data.byCategory && data.byCategory.length > 0) {
-        new Chart(catCanvas, {
-          type: 'doughnut',
-          data: {
-            labels: data.byCategory.map(function (c) { return c.name + ' (' + c.percentage + '%)'; }),
-            datasets: [{
-              data: data.byCategory.map(function (c) { return c.total; }),
-              backgroundColor: data.byCategory.map(function (c) { return c.color; }),
-              borderColor: surfaceColor,
-              borderWidth: 2
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '68%',
-            animation: reduceMotion ? false : { duration: 280 },
-            plugins: {
-              legend: {
-                position: 'right',
-                labels: { color: textColor, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 12 } }
-              },
-              tooltip: {
-                backgroundColor: surface3Color,
-                titleColor: textColor,
-                bodyColor: textColor,
-                borderColor: borderColor,
-                borderWidth: 1,
-                callbacks: {
-                  label: function (ctx) { return ' ' + rp(ctx.raw); }
-                }
-              }
-            }
-          }
-        });
+      var catChart = null;
+      var seriesChart = null;
+      var printActive = false;
+
+      function getPalette(forPrint) {
+        if (forPrint) {
+          return {
+            text: '#0F172A',
+            muted: '#475569',
+            border: '#CBD5E1',
+            surface: '#FFFFFF',
+            surface3: '#E2E8F0',
+            accent: '#1D4ED8'
+          };
+        }
+        var style = getComputedStyle(document.documentElement);
+        return {
+          text: style.getPropertyValue('--text').trim() || '#E8ECF1',
+          muted: style.getPropertyValue('--text-muted').trim() || '#93A1B4',
+          border: style.getPropertyValue('--border').trim() || '#242F3D',
+          surface: style.getPropertyValue('--surface').trim() || '#11161C',
+          surface3: style.getPropertyValue('--surface-3').trim() || '#1F2833',
+          accent: style.getPropertyValue('--accent').trim() || '#3B82F6'
+        };
       }
 
-      var seriesCanvas = document.getElementById('seriesChart');
-      if (seriesCanvas && data.series && data.series.points) {
-        new Chart(seriesCanvas, {
-          type: 'bar',
-          data: {
-            labels: data.series.points.map(function (p) { return p.label; }),
-            datasets: [{
-              label: 'Spent',
-              data: data.series.points.map(function (p) { return p.total; }),
-              backgroundColor: accentColor,
-              borderRadius: 5,
-              maxBarThickness: 28
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: reduceMotion ? false : { duration: 280 },
-            scales: {
-              x: {
-                grid: { display: false },
-                border: { color: borderColor },
-                ticks: { color: mutedColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
-              },
-              y: {
-                beginAtZero: true,
-                border: { display: false, dash: [3, 3] },
-                grid: { color: borderColor },
-                ticks: {
-                  color: mutedColor,
-                  callback: function (v) { return rp(v); }
-                }
-              }
+      function renderCharts(forPrint) {
+        var p = getPalette(forPrint);
+        var noAnim = forPrint || reduceMotion;
+
+        if (catChart) { catChart.destroy(); catChart = null; }
+        var catCanvas = document.getElementById('categoryChart');
+        if (catCanvas && data.byCategory && data.byCategory.length > 0) {
+          catChart = new Chart(catCanvas, {
+            type: 'doughnut',
+            data: {
+              labels: data.byCategory.map(function (c) { return c.name + ' (' + c.percentage + '%)'; }),
+              datasets: [{
+                data: data.byCategory.map(function (c) { return c.total; }),
+                backgroundColor: data.byCategory.map(function (c) { return c.color; }),
+                borderColor: p.surface,
+                borderWidth: 2
+              }]
             },
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                backgroundColor: surface3Color,
-                titleColor: textColor,
-                bodyColor: textColor,
-                borderColor: borderColor,
-                borderWidth: 1,
-                callbacks: {
-                  label: function (ctx) { return ' ' + rp(ctx.raw); }
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '64%',
+              animation: noAnim ? false : { duration: 280 },
+              plugins: {
+                legend: {
+                  position: forPrint ? 'bottom' : 'right',
+                  labels: {
+                    color: p.text,
+                    boxWidth: 9,
+                    boxHeight: 9,
+                    padding: forPrint ? 8 : 10,
+                    usePointStyle: true,
+                    pointStyle: 'circle',
+                    font: { size: forPrint ? 10 : 12 }
+                  }
+                },
+                tooltip: {
+                  backgroundColor: p.surface3,
+                  titleColor: p.text,
+                  bodyColor: p.text,
+                  borderColor: p.border,
+                  borderWidth: 1,
+                  callbacks: {
+                    label: function (ctx) { return ' ' + rp(ctx.raw); }
+                  }
                 }
               }
             }
-          }
-        });
+          });
+        }
+
+        if (seriesChart) { seriesChart.destroy(); seriesChart = null; }
+        var seriesCanvas = document.getElementById('seriesChart');
+        if (seriesCanvas && data.series && data.series.points) {
+          seriesChart = new Chart(seriesCanvas, {
+            type: 'bar',
+            data: {
+              labels: data.series.points.map(function (pt) { return pt.label; }),
+              datasets: [{
+                label: 'Spent',
+                data: data.series.points.map(function (pt) { return pt.total; }),
+                backgroundColor: p.accent,
+                borderRadius: 4,
+                maxBarThickness: 28
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: noAnim ? false : { duration: 280 },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  border: { color: p.border },
+                  ticks: { color: p.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: forPrint ? 6 : 8, font: { size: forPrint ? 10 : 11 } }
+                },
+                y: {
+                  beginAtZero: true,
+                  border: { display: false, dash: [3, 3] },
+                  grid: { color: p.border },
+                  ticks: {
+                    color: p.muted,
+                    font: { size: forPrint ? 10 : 11 },
+                    callback: function (v) { return rp(v); }
+                  }
+                }
+              },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: p.surface3,
+                  titleColor: p.text,
+                  bodyColor: p.text,
+                  borderColor: p.border,
+                  borderWidth: 1,
+                  callbacks: {
+                    label: function (ctx) { return ' ' + rp(ctx.raw); }
+                  }
+                }
+              }
+            }
+          });
+        }
       }
+
+      renderCharts(false);
+
+      window.addEventListener('beforeprint', function () {
+        if (!printActive) {
+          printActive = true;
+          renderCharts(true);
+        }
+      });
+
+      window.addEventListener('afterprint', function () {
+        printActive = false;
+        renderCharts(false);
+      });
+
       window.addEventListener('message', function (e) {
         if (e.source === window.parent && e.data === 'print-report') {
-          window.print();
+          printActive = true;
+          renderCharts(true);
+          requestAnimationFrame(function () {
+            window.print();
+          });
         }
       });
     })();

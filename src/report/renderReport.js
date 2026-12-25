@@ -233,7 +233,7 @@ function renderMemberSection(byMember, memberCount) {
     .join('');
 
   return `
-    <section class="card" aria-label="Spending by member">
+    <section class="card card-flow" aria-label="Spending by member">
       <h2>By Member</h2>
       <table>
         <thead>
@@ -277,7 +277,7 @@ function renderSavingsSection(savings) {
     .join('');
 
   return `
-    <section class="card" aria-label="Savings and portfolio snapshot">
+    <section class="card card-flow" aria-label="Savings and portfolio snapshot">
       <h2>Savings &amp; Portfolio Snapshot</h2>
       <div class="stats-grid">
         <div>

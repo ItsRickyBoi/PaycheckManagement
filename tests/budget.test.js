@@ -250,6 +250,10 @@ describe('Budgeting, salary overrides, habits, and Discord alerts', () => {
     assert.match(htmlRes.text, /Peak Weekday/);
     assert.match(htmlRes.text, /Budget Limit/);
     assert.match(htmlRes.text, /Rp 10\.000\.000/);
+    assert.match(htmlRes.text, /@page\s*\{\s*size:\s*A4 portrait/);
+    assert.match(htmlRes.text, /print-color-adjust:\s*exact/);
+    assert.match(htmlRes.text, /card-flow/);
+    assert.match(htmlRes.text, /beforeprint/);
 
     // DELETE /api/budget/cycle works even when ?date= is omitted
     const clearDefault = await agent

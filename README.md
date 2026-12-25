@@ -7,7 +7,7 @@ Self-hosted personal and household finance web application built with Node.js, E
 - **Dashboard & Spending Ledger** (`/`, `/spending`, `/categories`): Quick-add expense modal (`N` shortcut), search/filter/pagination, cycle totals, daily average, category breakdown charts, customizable color-coded categories (archives categories that have expenses), per-member `All / Member` filtering with `By Member` breakdown card/badges in shared workspaces, and mobile 5-tab bottom nav with a shared `More` sheet.
 - **Live Cross-Device Updates** (`/api/events`): Server-Sent Events (SSE) push workspace updates across open Dashboard, Spending, Budget, and Savings tabs in real time without manual refresh (defers while typing or editing forms).
 - **Budgeting & Spending Habits** (`/budget`): Per-member monthly salaries summed into combined household income, per-member cycle adjustments (`extraIncome` / salary overrides), shared savings target, per-member `By Member` table and `All / Member` filter, category spending limits, weekday/weekend habit analysis, and automatic 80% / 100% Discord budget alerts.
-- **Google Colab AI Habit Coach** (`/budget`, `/`, `/workspace`, `colab/habit_analyzer.ipynb`): Runs `scikit-learn` `IsolationForest` and local 4-bit `Qwen2.5-7B-Instruct` on Colab T4 GPU (with deterministic CPU fallback) — no paid LLM API keys. Uses owner-managed SHA-256-hashed `st_ai_*` Bearer tokens (`GET /api/ai/export`, `POST /api/ai/insights`) with live SSE updates to the Budget coach card and Dashboard summary banner.
+- **Google Colab AI Habit Coach** (`/budget`, `/`, `/workspace`, `colab/habit_analyzer.ipynb`): Runs `scikit-learn` `IsolationForest` and local 4-bit `Qwen3-14B` (`unsloth/Qwen3-14B-unsloth-bnb-4bit`) on Colab T4 GPU (with deterministic CPU fallback) — no paid LLM API keys. Uses owner-managed SHA-256-hashed `st_ai_*` Bearer tokens (`GET /api/ai/export`, `POST /api/ai/insights`) with live SSE updates to the Budget coach card and Dashboard summary banner.
 - **Savings & Portfolio** (`/savings`):
   - **Reksa Dana** (mutual funds via Bibit SSR with `reksadana.risanb.com` fallback).
   - **IDX Stocks** (`*.JK` tracked in 100-share lots via Yahoo Finance, plus live `^JKSE` IHSG benchmark chart).
@@ -102,7 +102,7 @@ On Windows PowerShell with execution policy restrictions, use `npm.cmd test` or 
 
 ```text
 colab/
-  habit_analyzer.ipynb   Google Colab notebook (pandas + IsolationForest + 4-bit Qwen2.5-7B-Instruct)
+  habit_analyzer.ipynb   Google Colab notebook (pandas + IsolationForest + 4-bit Qwen3-14B)
 src/
   app.js                 Express app wiring, static routes, middleware
   config.js              Zod-validated environment configuration
