@@ -11,6 +11,10 @@ if (themeBtn && window.AppTheme) {
   });
 }
 
+if (window.AppMotion) {
+  window.AppMotion.animateEntrance('[data-login-anim]', { y: 14, stagger: 0.07, duration: 0.44 });
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   errEl.hidden = true;

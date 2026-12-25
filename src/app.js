@@ -51,6 +51,33 @@ function resolveChartJsFile() {
 }
 
 const chartJsFilePath = resolveChartJsFile();
+const gsapFilePath = require.resolve('gsap/dist/gsap.min.js');
+const FONT_FILES = {
+  'ibm-plex-sans-400.woff2': require.resolve(
+    '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2',
+  ),
+  'ibm-plex-sans-500.woff2': require.resolve(
+    '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2',
+  ),
+  'ibm-plex-sans-600.woff2': require.resolve(
+    '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2',
+  ),
+  'ibm-plex-sans-700.woff2': require.resolve(
+    '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff2',
+  ),
+  'ibm-plex-mono-400.woff2': require.resolve(
+    '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2',
+  ),
+  'ibm-plex-mono-500.woff2': require.resolve(
+    '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2',
+  ),
+  'ibm-plex-mono-600.woff2': require.resolve(
+    '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2',
+  ),
+  'ibm-plex-mono-700.woff2': require.resolve(
+    '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff2',
+  ),
+};
 
 function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   const app = express();
@@ -148,6 +175,22 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   app.use('/js/theme.js', (_req, res) => {
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
     res.sendFile(path.join(appPublicDir, 'js', 'theme.js'));
+  });
+  app.use('/js/motion.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+    res.sendFile(path.join(appPublicDir, 'js', 'motion.js'));
+  });
+  app.get('/vendor/gsap.min.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.type('application/javascript').sendFile(gsapFilePath);
+  });
+  app.get('/fonts/:file', (req, res) => {
+    const filePath = Object.hasOwn(FONT_FILES, req.params.file)
+      ? FONT_FILES[req.params.file]
+      : null;
+    if (!filePath) return res.status(404).type('text/plain').send('Not found');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.type('font/woff2').sendFile(filePath);
   });
 
   app.get('/login', (req, res) => {

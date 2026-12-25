@@ -18,11 +18,12 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=7';
+} from './shell.js?v=8';
 
 let categoryChart = null;
 let seriesChart = null;
 let lastSummary = null;
+let didInitialCountUp = false;
 let selectedMemberId = (() => {
   const raw = new URLSearchParams(window.location.search).get('memberId');
   const n = Number(raw);
@@ -39,12 +40,15 @@ function syncMemberUrl(memberId) {
 function readThemeTokens() {
   const s = getComputedStyle(document.documentElement);
   return {
-    text: s.getPropertyValue('--text').trim() || '#E6EAF0',
-    muted: s.getPropertyValue('--text-muted').trim() || '#9AA6B8',
-    border: s.getPropertyValue('--border').trim() || '#263042',
-    surface: s.getPropertyValue('--surface').trim() || '#121821',
-    surface3: s.getPropertyValue('--surface-3').trim() || '#222C3D',
-    accent: s.getPropertyValue('--accent').trim() || '#4F8CFF',
+    text: s.getPropertyValue('--text').trim() || '#F4F5F7',
+    muted: s.getPropertyValue('--text-muted').trim() || '#A1A7B3',
+    border: s.getPropertyValue('--border').trim() || '#252830',
+    surface: s.getPropertyValue('--surface').trim() || '#111215',
+    surface3: s.getPropertyValue('--surface-3').trim() || '#20232A',
+    accent: s.getPropertyValue('--accent').trim() || '#10B981',
+    accentSoft: s.getPropertyValue('--accent-soft').trim() || 'rgba(16, 185, 129, 0.12)',
+    fontSans: s.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif',
+    fontMono: s.getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace',
   };
 }
 
@@ -84,12 +88,12 @@ function renderCharts(summary) {
             position: 'right',
             labels: {
               color: tokens.text,
-              boxWidth: 10,
-              boxHeight: 10,
+              boxWidth: 9,
+              boxHeight: 9,
               usePointStyle: true,
               pointStyle: 'circle',
               padding: 14,
-              font: { size: 12 },
+              font: { family: tokens.fontSans, size: 12, weight: '500' },
             },
           },
           tooltip: {
@@ -100,6 +104,8 @@ function renderCharts(summary) {
             borderWidth: 1,
             padding: 10,
             cornerRadius: 8,
+            titleFont: { family: tokens.fontSans, size: 12, weight: '600' },
+            bodyFont: { family: tokens.fontMono, size: 12 },
             callbacks: {
               label: (ctx) => ` ${formatRupiah(ctx.raw)}`,
             },
@@ -124,8 +130,9 @@ function renderCharts(summary) {
             label: 'Spent',
             data: summary.series.points.map((p) => p.total),
             backgroundColor: tokens.accent,
-            borderRadius: 5,
-            maxBarThickness: 28,
+            hoverBackgroundColor: tokens.text,
+            borderRadius: 4,
+            maxBarThickness: 26,
           },
         ],
       },
@@ -137,7 +144,13 @@ function renderCharts(summary) {
           x: {
             grid: { display: false },
             border: { color: tokens.border },
-            ticks: { color: tokens.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
+            ticks: {
+              color: tokens.muted,
+              font: { family: tokens.fontMono, size: 11 },
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 8,
+            },
           },
           y: {
             beginAtZero: true,
@@ -145,6 +158,7 @@ function renderCharts(summary) {
             grid: { color: tokens.border },
             ticks: {
               color: tokens.muted,
+              font: { family: tokens.fontMono, size: 11 },
               callback: (v) => formatRupiah(v),
             },
           },
@@ -159,6 +173,8 @@ function renderCharts(summary) {
             borderWidth: 1,
             padding: 10,
             cornerRadius: 8,
+            titleFont: { family: tokens.fontSans, size: 12, weight: '600' },
+            bodyFont: { family: tokens.fontMono, size: 12 },
             callbacks: {
               label: (ctx) => ` ${formatRupiah(ctx.raw)}`,
             },
@@ -267,7 +283,7 @@ function renderBudgetPulse(budget) {
   card.append(header, strip, track);
 }
 
-const HOLDING_PALETTE = ['#3B82F6', '#22C55E', '#F59E0B', '#A78BFA', '#2DD4BF', '#F472B6'];
+const HOLDING_PALETTE = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA', '#2DD4BF', '#F472B6'];
 
 function renderSavingsPulse(savings, ihsg = null) {
   const card = document.getElementById('dash-savings-card');
@@ -716,22 +732,28 @@ async function refreshDashboard() {
     ]);
     lastSummary = summary;
 
-    document.getElementById('stat-cycle-total').textContent = formatRupiah(
-      summary.totals.cycleTotal,
-    );
+    const cycleEl = document.getElementById('stat-cycle-total');
+    const todayEl = document.getElementById('stat-today-total');
+    const avgEl = document.getElementById('stat-daily-avg');
+    const countEl = document.getElementById('stat-entry-count');
+    if (!didInitialCountUp && window.AppMotion) {
+      didInitialCountUp = true;
+      window.AppMotion.countUpNumber(cycleEl, summary.totals.cycleTotal, formatRupiah);
+      window.AppMotion.countUpNumber(todayEl, summary.totals.todayTotal, formatRupiah);
+      window.AppMotion.countUpNumber(avgEl, summary.totals.dailyAverage, formatRupiah);
+      window.AppMotion.countUpNumber(countEl, summary.totals.entryCount, (v) => String(v));
+    } else {
+      cycleEl.textContent = formatRupiah(summary.totals.cycleTotal);
+      todayEl.textContent = formatRupiah(summary.totals.todayTotal);
+      avgEl.textContent = formatRupiah(summary.totals.dailyAverage);
+      countEl.textContent = String(summary.totals.entryCount);
+    }
     document.getElementById('stat-cycle-range').textContent =
       `${formatDate(summary.cycle.start)} to ${formatDate(summary.cycle.end)}`;
-    document.getElementById('stat-today-total').textContent = formatRupiah(
-      summary.totals.todayTotal,
-    );
     document.getElementById('stat-today-caption').textContent =
       `${summary.totals.todayCount} ${summary.totals.todayCount === 1 ? 'entry' : 'entries'} (${formatDate(summary.today, { includeYear: false })})`;
-    document.getElementById('stat-daily-avg').textContent = formatRupiah(
-      summary.totals.dailyAverage,
-    );
     document.getElementById('stat-elapsed-days').textContent =
       `Across ${summary.elapsedDays} ${summary.elapsedDays === 1 ? 'day' : 'days'} so far`;
-    document.getElementById('stat-entry-count').textContent = String(summary.totals.entryCount);
     document.getElementById('stat-largest-caption').textContent = summary.totals.largest
       ? `Largest: ${formatRupiah(summary.totals.largest.amount)} (${summary.totals.largest.description})`
       : 'No entries in this cycle';

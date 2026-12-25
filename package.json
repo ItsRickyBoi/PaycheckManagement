@@ -12,6 +12,8 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.0.3",
     "better-sqlite3-session-store": "^0.1.0",
@@ -22,6 +24,7 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.1",
+    "gsap": "^3.15.1",
     "helmet": "^8.0.0",
     "luxon": "^3.5.0",
     "node-cron": "^3.0.3",

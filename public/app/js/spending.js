@@ -7,7 +7,7 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=7';
+} from './shell.js?v=8';
 
 let currentPage = 1;
 const pageSize = 25;

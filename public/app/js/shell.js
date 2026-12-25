@@ -121,9 +121,6 @@ function ensureExpenseModal() {
     </div>
   `;
   document.body.appendChild(backdrop);
-  if (currentUserCache?.appRole === 'super_admin') {
-    injectAdminNavLink(currentPath);
-  }
   return backdrop;
 }
 
@@ -254,6 +251,9 @@ export async function openExpenseModal(existing = null, triggerEl = null) {
   };
 
   backdrop.hidden = false;
+  if (window.AppMotion) {
+    window.AppMotion.animateModalOpen(backdrop.querySelector('.modal-panel'));
+  }
   amountInput.focus();
 }
 
@@ -307,6 +307,9 @@ export function confirmDeleteExpense(expense, onConfirm, triggerEl = null) {
   };
 
   backdrop.hidden = false;
+  if (window.AppMotion) {
+    window.AppMotion.animateModalOpen(backdrop.querySelector('.modal-panel'));
+  }
   confirmBtn.focus();
 }
 
@@ -336,7 +339,7 @@ function syncThemeToggleIcon(themeBtn) {
 
 const MORE_NAV_GROUPS = [
   {
-    label: 'Spending & Budget',
+    label: 'Money',
     items: [
       {
         href: '/reports',
@@ -347,7 +350,7 @@ const MORE_NAV_GROUPS = [
     ],
   },
   {
-    label: 'Etc',
+    label: 'System',
     items: [
       {
         href: '/categories',
@@ -355,11 +358,6 @@ const MORE_NAV_GROUPS = [
         desc: 'Manage colors, names & archives',
         icon: '<path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle>',
       },
-    ],
-  },
-  {
-    label: 'Workspace',
-    items: [
       {
         href: '/workspace',
         label: 'Workspace & Security',
@@ -371,7 +369,7 @@ const MORE_NAV_GROUPS = [
 ];
 
 function ensureMoreNavSheet() {
-  const backdrop = document.getElementById('more-nav-backdrop');
+  let backdrop = document.getElementById('more-nav-backdrop');
   if (backdrop) return backdrop;
 
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -413,9 +411,6 @@ function ensureMoreNavSheet() {
     </div>
   `;
   document.body.appendChild(backdrop);
-  if (currentUserCache?.appRole === 'super_admin') {
-    injectAdminNavLink(currentPath);
-  }
   return backdrop;
 }
 
@@ -450,6 +445,9 @@ function initMobileMoreNav() {
       return;
     }
     backdrop.hidden = false;
+    if (window.AppMotion) {
+      window.AppMotion.animateModalOpen(backdrop.querySelector('.modal-panel'));
+    }
     trigger.setAttribute('aria-expanded', 'true');
     backdrop.querySelector('#more-nav-close').onclick = close;
     backdrop.onclick = (e) => {
@@ -494,7 +492,9 @@ const ADMIN_NAV_ITEM = {
 };
 
 function injectAdminNavLink(currentPath) {
-  const navList = document.querySelector('.sidebar .nav-list');
+  const navList =
+    document.querySelector('.sidebar .nav-list[data-nav-section="system"]') ||
+    document.querySelector('.sidebar .nav-list');
   if (navList && !navList.querySelector('a[href="/admin"]')) {
     const li = document.createElement('li');
     const a = document.createElement('a');
@@ -536,6 +536,12 @@ function injectAdminNavLink(currentPath) {
 
 export function initShell() {
   initMobileMoreNav();
+  if (window.AppMotion) {
+    window.AppMotion.animateEntrance(
+      '.bento-hero-card, .bento-kpi-stack > .stat-tile, .stats-row > .card, .charts-row > .card, .content-wrap > .card',
+      { y: 12, stagger: 0.04, duration: 0.36 },
+    );
+  }
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
   fetchCurrentUser().then((user) => {
     if (user && user.appRole === 'super_admin') {

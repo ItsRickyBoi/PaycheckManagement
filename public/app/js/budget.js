@@ -12,7 +12,7 @@ import {
   setOnExpenseSaved,
   showToast,
   subscribeLiveUpdates,
-} from './shell.js?v=7';
+} from './shell.js?v=8';
 
 let currentOverview = null;
 let selectedCycleDate = null;

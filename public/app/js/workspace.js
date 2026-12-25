@@ -1,5 +1,5 @@
 import { api, setCsrfToken } from './api.js?v=4';
-import { initShell, showToast } from './shell.js?v=7';
+import { initShell, showToast } from './shell.js?v=8';
 
 let state = null;
 let latestRawAiToken = null;

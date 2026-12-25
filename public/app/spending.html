@@ -5,74 +5,83 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spending &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
-  <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=13">
+  <link rel="stylesheet" href="/css/tokens.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=14">
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="sidebar-top">
-        <div class="brand">
+        <a class="brand" href="/">
           <span class="brand-mark">Rp</span>
           <span>Spending Tracker</span>
-        </div>
+        </a>
 
-        <ul class="nav-list">
-          <li>
-            <a class="nav-link" href="/">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
-              <span>Dashboard</span>
-            </a>
-          </li>
-          <li>
-            <details class="nav-group" open>
-              <summary class="nav-link nav-group-toggle">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
-                <span>Spending &amp; Budget</span>
-                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-              </summary>
-              <ul class="nav-sublist">
-                <li><a class="nav-link nav-sublink" href="/spending" aria-current="page">Spending History</a></li>
-                <li><a class="nav-link nav-sublink" href="/budget">Budgeting</a></li>
-                <li><a class="nav-link nav-sublink" href="/reports">Spending Report</a></li>
-              </ul>
-            </details>
-          </li>
-          <li>
-            <details class="nav-group">
-              <summary class="nav-link nav-group-toggle">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
-                <span>Saving</span>
-                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-              </summary>
-              <ul class="nav-sublist">
-                <li><a class="nav-link nav-sublink" href="/savings">Savings</a></li>
-              </ul>
-            </details>
-          </li>
-          <li>
-            <details class="nav-group">
-              <summary class="nav-link nav-group-toggle">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
-                <span>Etc</span>
-                <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-              </summary>
-              <ul class="nav-sublist">
-                <li><a class="nav-link nav-sublink" href="/categories">Categories</a></li>
-              </ul>
-            </details>
-          </li>
-          <li>
-            <a class="nav-link" href="/workspace">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-              <span>Workspace</span>
-            </a>
-          </li>
-        </ul>
+        <nav class="nav-sections" aria-label="Sidebar sections">
+          <div class="nav-section">
+            <span class="nav-section-label">Overview</span>
+            <ul class="nav-list" data-nav-section="overview">
+              <li>
+                <a class="nav-link" href="/">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+                  <span>Dashboard</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="nav-section">
+            <span class="nav-section-label">Money</span>
+            <ul class="nav-list" data-nav-section="money">
+              <li>
+                <a class="nav-link" href="/spending" aria-current="page">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+                  <span>Spending</span>
+                </a>
+              </li>
+              <li>
+                <a class="nav-link" href="/budget">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5Z"></path><path d="M16 12h5"></path><circle cx="16" cy="12" r="1"></circle></svg>
+                  <span>Budgeting</span>
+                </a>
+              </li>
+              <li>
+                <a class="nav-link" href="/savings">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M17 7h4v4"></path></svg>
+                  <span>Savings</span>
+                </a>
+              </li>
+              <li>
+                <a class="nav-link" href="/reports">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg>
+                  <span>Reports</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="nav-section">
+            <span class="nav-section-label">System</span>
+            <ul class="nav-list" data-nav-section="system">
+              <li>
+                <a class="nav-link" href="/categories">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42L12 2Z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+                  <span>Categories</span>
+                </a>
+              </li>
+              <li>
+                <a class="nav-link" href="/workspace">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                  <span>Workspace</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </nav>
       </div>
 
       <div class="sidebar-footer">
-        <span>New entry</span>
+        <span>Quick add</span>
         <span class="kbd-hint">N</span>
       </div>
     </aside>
@@ -166,6 +175,8 @@
     </button>
   </nav>
 
-  <script type="module" src="/js/spending.js?v=9"></script>
+  <script src="/vendor/gsap.min.js?v=1"></script>
+  <script src="/js/motion.js?v=1"></script>
+  <script type="module" src="/js/spending.js?v=10"></script>
 </body>
 </html>

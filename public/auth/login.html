@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
-  <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/components.css?v=9">
+  <link rel="stylesheet" href="/css/tokens.css?v=10">
+  <link rel="stylesheet" href="/css/components.css?v=14">
 </head>
 <body>
   <div class="login-topbar">
@@ -19,28 +19,64 @@
   </div>
 
   <main class="login-screen">
-    <div class="card login-card">
-      <div class="form-stack">
-        <div class="brand">
-          <span class="brand-mark">Rp</span>
-          <span>Spending Tracker</span>
-        </div>
-        <h1 class="h2">Log in</h1>
-        <div class="banner-error" id="login-error" role="alert" aria-live="polite" hidden></div>
-        <form id="login-form" class="form-stack" novalidate>
-          <div class="field">
-            <label class="field-label" for="username">Username</label>
-            <input class="input" id="username" name="username" type="text" autocomplete="username" required autofocus>
-          </div>
-          <div class="field">
-            <label class="field-label" for="password">Password</label>
-            <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
-          </div>
-          <button type="submit" class="btn btn-primary btn-block" id="login-submit">Log in</button>
-        </form>
+    <section class="login-brand-panel" aria-label="Spending Tracker overview">
+      <div class="brand" data-login-anim>
+        <span class="brand-mark">Rp</span>
+        <span>Spending Tracker</span>
       </div>
-    </div>
+
+      <div class="login-pitch" data-login-anim>
+        <span class="overline">Self-hosted Personal Finance</span>
+        <h1 class="login-headline">Clarity for every cycle, budget, and holding.</h1>
+        <p class="login-sub">Private household expense tracking aligned to Jakarta 25th&ndash;24th billing cycles, with live portfolio sync and local AI habit insights.</p>
+      </div>
+
+      <div class="login-metrics" data-login-anim>
+        <div class="login-metric">
+          <span class="login-metric-val">25&ndash;24</span>
+          <span class="login-metric-label">WIB billing cycle</span>
+        </div>
+        <div class="login-metric">
+          <span class="login-metric-val">IDX / FX</span>
+          <span class="login-metric-label">Live portfolio</span>
+        </div>
+        <div class="login-metric">
+          <span class="login-metric-val">100%</span>
+          <span class="login-metric-label">Private SQLite</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="login-form-panel">
+      <div class="card login-card" data-login-anim>
+        <div class="form-stack">
+          <div class="brand login-mobile-brand">
+            <span class="brand-mark">Rp</span>
+            <span>Spending Tracker</span>
+          </div>
+          <div>
+            <h2 class="modal-title">Sign in</h2>
+            <p class="muted small">Enter your account credentials to continue.</p>
+          </div>
+          <div class="banner-error" id="login-error" role="alert" aria-live="polite" hidden></div>
+          <form id="login-form" class="form-stack" novalidate>
+            <div class="field">
+              <label class="field-label" for="username">Username</label>
+              <input class="input" id="username" name="username" type="text" autocomplete="username" required autofocus>
+            </div>
+            <div class="field">
+              <label class="field-label" for="password">Password</label>
+              <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="login-submit">Log in</button>
+          </form>
+        </div>
+      </div>
+    </section>
   </main>
-  <script type="module" src="/auth/login.js?v=3"></script>
+
+  <script src="/vendor/gsap.min.js?v=1"></script>
+  <script src="/js/motion.js?v=1"></script>
+  <script type="module" src="/auth/login.js?v=4"></script>
 </body>
 </html>
