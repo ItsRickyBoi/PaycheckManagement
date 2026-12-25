@@ -86,6 +86,11 @@ function ensureExpenseModal() {
       </div>
       <div class="banner-error" id="expense-modal-banner" role="alert" hidden></div>
       <form id="expense-form" class="form-stack" novalidate>
+        <div class="preset-quick-wrap" id="expense-presets-wrap" hidden>
+          <span class="field-label">Quick fill</span>
+          <div class="preset-quick-row" id="expense-presets-row"></div>
+        </div>
+
         <div class="field">
           <label class="field-label" for="expense-amount">Amount (IDR)</label>
           <div class="amount-wrap">
@@ -166,6 +171,54 @@ export async function openExpenseModal(existing = null, triggerEl = null) {
   descInput.value = existing ? existing.description : '';
   dateInput.max = presets.maxDate;
   dateInput.value = existing ? existing.spentOn : presets.today;
+
+  const presetsWrap = backdrop.querySelector('#expense-presets-wrap');
+  const presetsRow = backdrop.querySelector('#expense-presets-row');
+  if (presetsWrap && presetsRow) {
+    presetsWrap.hidden = true;
+    presetsRow.replaceChildren();
+    if (!existing) {
+      api
+        .get('/api/expenses/presets')
+        .then((res) => {
+          const items = res?.presets || [];
+          if (!items.length || backdrop.hidden) return;
+          presetsRow.replaceChildren();
+          for (const item of items) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'preset-quick-chip';
+            chip.title = `${item.description} · ${item.categoryName} · ${formatRupiah(item.amount)} (${item.count}x)`;
+
+            const dot = document.createElement('span');
+            dot.className = 'chip-dot';
+            dot.style.backgroundColor = item.categoryColor;
+
+            const desc = document.createElement('span');
+            desc.className = 'preset-quick-desc';
+            desc.textContent = item.description;
+
+            const amt = document.createElement('span');
+            amt.className = 'preset-quick-amt';
+            amt.textContent = formatRupiah(item.amount);
+
+            chip.append(dot, desc, amt);
+            chip.addEventListener('click', () => {
+              amountInput.value = formatDigits(item.amount);
+              descInput.value = item.description;
+              selectedCategoryId = item.categoryId;
+              for (const c of chipsWrap.children) {
+                c.setAttribute('aria-checked', String(Number(c.dataset.id) === item.categoryId));
+              }
+              submitBtn.focus();
+            });
+            presetsRow.appendChild(chip);
+          }
+          presetsWrap.hidden = false;
+        })
+        .catch(() => {});
+    }
+  }
 
   amountInput.oninput = () => {
     amountInput.value = formatDigits(amountInput.value);
@@ -411,6 +464,12 @@ function ensureMoreNavSheet() {
     </div>
   `;
   document.body.appendChild(backdrop);
+  if (currentUserCache?.appRole === 'super_admin') {
+    injectAdminNavLink(currentPath);
+  }
+  if (deferredInstallPrompt) {
+    syncInstallButtons();
+  }
   return backdrop;
 }
 
@@ -534,7 +593,101 @@ function injectAdminNavLink(currentPath) {
   }
 }
 
+let deferredInstallPrompt = null;
+
+function isStandaloneMode() {
+  return (
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true
+  );
+}
+
+async function triggerInstallPrompt() {
+  if (!deferredInstallPrompt) return;
+  const evt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  evt.prompt();
+  try {
+    await evt.userChoice;
+  } catch {
+    // ignore user cancel
+  }
+  syncInstallButtons();
+}
+
+function syncInstallButtons() {
+  const show = Boolean(deferredInstallPrompt) && !isStandaloneMode();
+  const sidebar = document.querySelector('.sidebar');
+  if (sidebar) {
+    let wrap = sidebar.querySelector('#sidebar-install-wrap');
+    if (show && !wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'sidebar-install-wrap';
+      wrap.className = 'install-app-wrap';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-block';
+      btn.id = 'btn-install-pwa-sidebar';
+      btn.textContent = 'Install app';
+      btn.addEventListener('click', triggerInstallPrompt);
+      wrap.appendChild(btn);
+      const footer = sidebar.querySelector('.sidebar-footer');
+      if (footer) sidebar.insertBefore(wrap, footer);
+      else sidebar.appendChild(wrap);
+    }
+    if (wrap) wrap.hidden = !show;
+  }
+
+  const moreNav = document.querySelector('#more-nav-backdrop .more-nav-list');
+  if (moreNav) {
+    let group = moreNav.querySelector('#more-nav-install-group');
+    if (show && !group) {
+      group = document.createElement('div');
+      group.id = 'more-nav-install-group';
+      group.className = 'more-nav-group';
+      const label = document.createElement('div');
+      label.className = 'more-nav-label';
+      label.textContent = 'App';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'more-nav-link';
+      btn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+        <span class="more-nav-text">
+          <span class="more-nav-title">Install app</span>
+          <span class="more-nav-desc">Add Spending Tracker to your home screen</span>
+        </span>
+      `;
+      btn.addEventListener('click', () => {
+        const backdrop = document.getElementById('more-nav-backdrop');
+        if (backdrop) backdrop.hidden = true;
+        triggerInstallPrompt();
+      });
+      group.append(label, btn);
+      moreNav.appendChild(group);
+    }
+    if (group) group.hidden = !show;
+  }
+}
+
+function initPwa() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    syncInstallButtons();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    syncInstallButtons();
+    showToast('App installed', 'success');
+  });
+}
+
 export function initShell() {
+  initPwa();
   initMobileMoreNav();
   if (window.AppMotion) {
     window.AppMotion.animateEntrance(

@@ -335,6 +335,89 @@ const adminResetPasswordSchema = z.object({
     .max(256, 'New password is too long'),
 });
 
+const goalColorField = z
+  .string()
+  .trim()
+  .regex(/^#[0-9A-Fa-f]{6}$/, 'Color must be a 6-digit hex code (#RRGGBB)')
+  .transform((v) => v.toUpperCase());
+
+const goalCreateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Goal name is required')
+    .max(80, 'Goal name must be 80 characters or fewer'),
+  targetIdr: z
+    .number({ invalid_type_error: 'Target must be a whole number' })
+    .int('Target must be a whole number in rupiah')
+    .min(1, 'Target must be greater than 0')
+    .max(MAX_AMOUNT, 'Amount is too large'),
+  initialSavedIdr: z
+    .number({ invalid_type_error: 'Starting balance must be a whole number' })
+    .int('Starting balance must be a whole number in rupiah')
+    .min(0, 'Starting balance cannot be negative')
+    .max(MAX_AMOUNT, 'Amount is too large')
+    .optional()
+    .default(0),
+  targetDate: isoDateField.nullable().optional().transform((v) => v || null),
+  color: goalColorField.optional().default('#10B981'),
+});
+
+const goalUpdateSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Goal name is required')
+      .max(80, 'Goal name must be 80 characters or fewer')
+      .optional(),
+    targetIdr: z
+      .number({ invalid_type_error: 'Target must be a whole number' })
+      .int('Target must be a whole number in rupiah')
+      .min(1, 'Target must be greater than 0')
+      .max(MAX_AMOUNT, 'Amount is too large')
+      .optional(),
+    targetDate: isoDateField.nullable().optional(),
+    color: goalColorField.optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine(
+    (d) =>
+      d.name !== undefined ||
+      d.targetIdr !== undefined ||
+      d.targetDate !== undefined ||
+      d.color !== undefined ||
+      d.archived !== undefined,
+    { message: 'At least one field is required' },
+  );
+
+function buildGoalEntrySchema({ zone = 'Asia/Jakarta', now } = {}) {
+  return z.object({
+    type: z.enum(['add', 'withdraw']),
+    amount: z
+      .number({ invalid_type_error: 'Amount must be a whole number' })
+      .int('Amount must be a whole number in rupiah')
+      .min(1, 'Amount must be greater than 0')
+      .max(MAX_AMOUNT, 'Amount is too large'),
+    note: z
+      .string()
+      .trim()
+      .max(160, 'Note must be 160 characters or fewer')
+      .optional()
+      .default(''),
+    entryDate: isoDateField
+      .optional()
+      .transform((val) => val || today(zone, now))
+      .refine(
+        (val) => {
+          const maxDate = addDays(today(zone, now), 1);
+          return val >= '2000-01-01' && val <= maxDate;
+        },
+        { message: 'Date cannot be more than 1 day in the future' },
+      ),
+  });
+}
+
 module.exports = {
   loginSchema,
   changePasswordSchema,
@@ -360,4 +443,7 @@ module.exports = {
   aiInsightCreateSchema,
   adminCreateUserSchema,
   adminResetPasswordSchema,
+  goalCreateSchema,
+  goalUpdateSchema,
+  buildGoalEntrySchema,
 };

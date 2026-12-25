@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090B">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Savings &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=7"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=10">
-  <link rel="stylesheet" href="/css/components.css?v=14">
+  <link rel="stylesheet" href="/css/components.css?v=15">
 </head>
 <body>
   <div class="app-shell">
@@ -262,7 +265,106 @@
           </div>
           <div class="table-wrap" id="savings-table-wrap"></div>
         </section>
+
+        <section class="card" id="goals-section" aria-label="Savings goals">
+          <div class="card-header">
+            <div class="budget-pulse-title-group">
+              <h2 class="h2">Savings Goals</h2>
+              <span class="status-pill status-on_track" id="goals-summary-pill" hidden></span>
+            </div>
+            <div class="topbar-actions">
+              <label class="goal-archived-toggle">
+                <input type="checkbox" id="toggle-archived-goals">
+                <span>Show archived</span>
+              </label>
+              <button type="button" class="btn btn-primary" id="btn-new-goal">+ New goal</button>
+            </div>
+          </div>
+          <div id="goals-list-wrap"></div>
+        </section>
       </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="goal-modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="goal-modal-title">New savings goal</h2>
+        <button type="button" class="btn btn-ghost btn-icon" id="goal-modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="banner-error" id="goal-modal-error" role="alert" hidden></div>
+      <form id="goal-form" class="form-stack" novalidate>
+        <div class="field">
+          <label class="field-label" for="goal-name">Goal name</label>
+          <input class="input" id="goal-name" type="text" maxlength="80" placeholder="Emergency Fund" required>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-target">Target amount (IDR)</label>
+          <div class="amount-wrap">
+            <span class="amount-prefix">Rp</span>
+            <input class="input" id="goal-target" type="text" inputmode="numeric" autocomplete="off" placeholder="10.000.000" required>
+          </div>
+        </div>
+        <div class="field" id="goal-initial-wrap">
+          <label class="field-label" for="goal-initial">Starting balance (optional)</label>
+          <div class="amount-wrap">
+            <span class="amount-prefix">Rp</span>
+            <input class="input" id="goal-initial" type="text" inputmode="numeric" autocomplete="off" placeholder="0">
+          </div>
+        </div>
+        <div class="budget-forms-grid">
+          <div class="field">
+            <label class="field-label" for="goal-target-date">Target date (optional)</label>
+            <input class="input" id="goal-target-date" type="date">
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-color">Color</label>
+            <input class="color-swatch-input" id="goal-color" type="color" value="#10B981">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="goal-modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="goal-modal-submit">Save goal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="goal-entry-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="goal-entry-title">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="goal-entry-title">Update goal</h2>
+          <span class="muted small tabular" id="goal-entry-balance"></span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" id="goal-entry-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="banner-error" id="goal-entry-error" role="alert" hidden></div>
+      <form id="goal-entry-form" class="form-stack" novalidate>
+        <div class="goal-entry-tabs" role="radiogroup" aria-label="Transaction type">
+          <button type="button" class="chip-option" role="radio" aria-checked="true" data-goal-entry-type="add">+ Add funds</button>
+          <button type="button" class="chip-option" role="radio" aria-checked="false" data-goal-entry-type="withdraw">Withdraw</button>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-entry-amount">Amount (IDR)</label>
+          <div class="amount-wrap">
+            <span class="amount-prefix">Rp</span>
+            <input class="input" id="goal-entry-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="500.000" required>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-entry-note">Note (optional)</label>
+          <input class="input" id="goal-entry-note" type="text" maxlength="160" placeholder="Monthly transfer">
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-entry-date">Date (Asia/Jakarta)</label>
+          <input class="input" id="goal-entry-date" type="date" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="goal-entry-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="goal-entry-submit">Add funds</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -293,5 +395,6 @@
   <script src="/js/motion.js?v=1"></script>
   <script src="/vendor/chart.umd.js?v=9"></script>
   <script type="module" src="/js/savings.js?v=16"></script>
+  <script type="module" src="/js/goals.js?v=1"></script>
 </body>
 </html>

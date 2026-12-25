@@ -18,7 +18,7 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=8';
+} from './shell.js?v=9';
 
 let categoryChart = null;
 let seriesChart = null;
@@ -676,6 +676,98 @@ function renderRecentTable(entries) {
   wrap.appendChild(table);
 }
 
+function renderCycleDelta(comparison) {
+  const pill = document.getElementById('stat-cycle-delta');
+  if (!pill) return;
+  if (!comparison || comparison.prevTotal <= 0 || comparison.deltaPct === null) {
+    pill.hidden = true;
+    pill.textContent = '';
+    return;
+  }
+  const pct = comparison.deltaPct;
+  const sign = pct > 0 ? '+' : '';
+  const diffSign = comparison.deltaIdr > 0 ? '+' : '';
+  const cls =
+    comparison.deltaIdr < 0
+      ? 'status-on_track'
+      : pct > 15
+        ? 'status-over'
+        : 'status-warning';
+  pill.className = `status-pill cycle-delta-pill ${cls}`;
+  pill.textContent = `${sign}${pct}% vs last cycle`;
+  pill.title = `${diffSign}${formatRupiah(comparison.deltaIdr)} vs ${formatDate(comparison.prevStart, { includeYear: false })}–${formatDate(comparison.prevEnd, { includeYear: false })} (${formatRupiah(comparison.prevTotal)})`;
+  pill.hidden = false;
+}
+
+function renderGoalsStrip(goalsData) {
+  const card = document.getElementById('dash-goals-card');
+  if (!card) return;
+  card.replaceChildren();
+  const goals = (goalsData?.goals || []).filter((g) => !g.archived);
+  if (goals.length === 0) {
+    card.hidden = true;
+    return;
+  }
+
+  card.hidden = false;
+  const header = document.createElement('div');
+  header.className = 'card-header';
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'budget-pulse-title-group';
+  const h2 = document.createElement('h2');
+  h2.className = 'h2';
+  h2.textContent = 'Savings Goals';
+  const pill = document.createElement('span');
+  pill.className = 'status-pill status-on_track';
+  pill.textContent = `${goalsData.totals.progressPct}% overall`;
+  titleWrap.append(h2, pill);
+
+  const link = document.createElement('a');
+  link.href = '/savings#goals-section';
+  link.className = 'small';
+  link.textContent = 'Manage goals →';
+  header.append(titleWrap, link);
+
+  const list = document.createElement('div');
+  list.className = 'goal-mini-list';
+  for (const g of goals.slice(0, 4)) {
+    const item = document.createElement('div');
+    item.className = 'goal-mini-item';
+
+    const top = document.createElement('div');
+    top.className = 'goal-mini-top';
+    const left = document.createElement('span');
+    left.className = 'goal-title-row';
+    const dot = document.createElement('span');
+    dot.className = 'chip-dot';
+    dot.style.backgroundColor = g.color;
+    const name = document.createElement('strong');
+    name.textContent = g.name;
+    left.append(dot, name);
+    const pct = document.createElement('span');
+    pct.className = `tabular small ${g.completed ? 'text-success' : 'muted'}`;
+    pct.textContent = g.completed ? 'Completed' : `${g.progressPct}%`;
+    top.append(left, pct);
+
+    const track = document.createElement('div');
+    track.className = 'progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'progress-fill';
+    fill.style.width = `${Math.min(100, Math.max(0, g.progressPct))}%`;
+    fill.style.backgroundColor = g.color;
+    track.appendChild(fill);
+
+    const sub = document.createElement('span');
+    sub.className = 'muted small tabular';
+    sub.textContent = `${formatRupiah(g.savedIdr)} / ${formatRupiah(g.targetIdr)}`;
+
+    item.append(top, track, sub);
+    list.appendChild(item);
+  }
+
+  card.append(header, list);
+}
+
 function renderAiBanner(insight) {
   const card = document.getElementById('dash-ai-card');
   if (!card) return;
@@ -759,9 +851,11 @@ async function refreshDashboard() {
       : 'No entries in this cycle';
 
     renderBudgetPulse(summary.budget);
+    renderCycleDelta(summary.cycleComparison);
     renderMemberFilterAndCard(summary);
     renderAiBanner(aiRes?.insight || null);
     renderSavingsPulse(summary.savings, ihsg);
+    renderGoalsStrip(summary.goals);
     renderCharts(summary);
     renderRecentTable(summary.recent);
   } catch (err) {
@@ -792,6 +886,12 @@ window.addEventListener('themechange', () => {
 
 loadShellData().catch(() => {});
 refreshDashboard();
+if (new URLSearchParams(window.location.search).get('quickAdd') === '1') {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('quickAdd');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  openExpenseModal(null, document.querySelector('[data-action="add-spending"]')).catch(() => {});
+}
 subscribeLiveUpdates(['expenses', 'categories', 'budget', 'savings', 'workspace', 'ai'], (topic) => {
   if (topic === 'categories' || topic === 'resume') {
     loadShellData({ force: true }).catch(() => {});

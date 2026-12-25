@@ -1,4 +1,5 @@
 const { HttpError } = require('../middleware/errors');
+const { addDays } = require('../lib/dates');
 
 function mapExpense(row) {
   if (!row) return null;
@@ -203,7 +204,48 @@ function buildExpensesService(db, notificationsService, budgetsService) {
     return { deleted: true, id };
   }
 
-  return { list, getById, create, update, remove };
+  function listPresets(workspaceId, userId, { todayStr, days = 90, limit = 5 } = {}) {
+    const cutoff = addDays(todayStr, -(Math.max(1, days) - 1));
+    const rows = db
+      .prepare(
+        `
+        SELECT e.amount, e.description, e.category_id AS categoryId,
+               c.name AS categoryName, c.color AS categoryColor,
+               g.cnt AS count
+        FROM (
+          SELECT LOWER(TRIM(e2.description)) AS norm_desc,
+                 e2.category_id,
+                 COUNT(*) AS cnt,
+                 MAX(e2.id) AS last_id
+          FROM expenses e2
+          JOIN categories c2 ON c2.id = e2.category_id
+          WHERE e2.workspace_id = ?
+            AND e2.user_id = ?
+            AND e2.spent_on >= ?
+            AND e2.spent_on <= ?
+            AND c2.archived = 0
+          GROUP BY LOWER(TRIM(e2.description)), e2.category_id
+          ORDER BY cnt DESC, last_id DESC
+          LIMIT ?
+        ) g
+        JOIN expenses e ON e.id = g.last_id
+        JOIN categories c ON c.id = e.category_id
+        ORDER BY g.cnt DESC, g.last_id DESC
+      `,
+      )
+      .all(workspaceId, userId, cutoff, todayStr, limit);
+
+    return rows.map((r) => ({
+      amount: Number(r.amount),
+      description: r.description,
+      categoryId: Number(r.categoryId),
+      categoryName: r.categoryName,
+      categoryColor: r.categoryColor,
+      count: Number(r.count),
+    }));
+  }
+
+  return { list, listPresets, getById, create, update, remove };
 }
 
 module.exports = { buildExpensesService };

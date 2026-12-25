@@ -1,6 +1,7 @@
 const express = require('express');
 const { buildExpenseSchema, expenseListQuerySchema } = require('../validation/schemas');
 const { validate, HttpError } = require('../middleware/errors');
+const { today } = require('../lib/dates');
 
 function parseId(param) {
   const n = Number(param);
@@ -20,6 +21,12 @@ function buildExpensesRouter({ expensesService, config, getNow }) {
     });
     return validate(schema, 'body')(req, res, next);
   };
+
+  router.get('/presets', (req, res) => {
+    const todayStr = today(config.timezone, getNow ? getNow() : Date.now());
+    const presets = expensesService.listPresets(req.workspaceId, req.session.userId, { todayStr });
+    res.json({ presets });
+  });
 
   router.get('/', validate(expenseListQuerySchema, 'query'), (req, res) => {
     const result = expensesService.list(req.workspaceId, req.query);

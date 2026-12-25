@@ -86,11 +86,17 @@ function buildWorkspacesService(db) {
           .prepare('SELECT COUNT(*) AS c FROM savings_holdings WHERE workspace_id = ?')
           .get(me.workspaceId)?.c || 0,
       );
+      const goalCount = Number(
+        db
+          .prepare('SELECT COUNT(*) AS c FROM savings_goals WHERE workspace_id = ?')
+          .get(me.workspaceId)?.c || 0,
+      );
       personalDataSummary = {
         expenseCount,
         holdingCount,
+        goalCount,
         memberCount: members.length,
-        hasData: expenseCount > 0 || holdingCount > 0,
+        hasData: expenseCount > 0 || holdingCount > 0 || goalCount > 0,
       };
     }
 

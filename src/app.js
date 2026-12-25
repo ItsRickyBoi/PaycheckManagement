@@ -18,6 +18,7 @@ const { buildCategoriesService } = require('./services/categories');
 const { buildExpensesService } = require('./services/expenses');
 const { buildBudgetsService } = require('./services/budgets');
 const { buildSavingsService } = require('./services/savings');
+const { buildGoalsService } = require('./services/goals');
 const { buildReportsService } = require('./services/reports');
 const { buildWorkspacesService } = require('./services/workspaces');
 const { buildAdminService } = require('./services/admin');
@@ -33,6 +34,7 @@ const { buildCategoriesRouter } = require('./routes/categories');
 const { buildExpensesRouter } = require('./routes/expenses');
 const { buildBudgetsRouter } = require('./routes/budgets');
 const { buildSavingsRouter } = require('./routes/savings');
+const { buildGoalsRouter } = require('./routes/goals');
 const { buildReportsRouter } = require('./routes/reports');
 const { buildWorkspacesRouter } = require('./routes/workspaces');
 const { buildAdminRouter } = require('./routes/admin');
@@ -122,12 +124,14 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     logger,
     getNow,
   });
+  const goalsService = buildGoalsService(db);
   const expensesService = buildExpensesService(db, notificationsService, budgetsService);
   const reportsService = buildReportsService({
     db,
     config,
     budgetsService,
     savingsService,
+    goalsService,
     getNow,
   });
   const aiService = buildAiService({
@@ -161,6 +165,7 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
   const publicDir = path.join(__dirname, '..', 'public');
   const authPublicDir = path.join(publicDir, 'auth');
   const appPublicDir = path.join(publicDir, 'app');
+  const pwaPublicDir = path.join(publicDir, 'pwa');
 
   const noStoreStaticOpts = {
     fallthrough: true,
@@ -192,6 +197,28 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('font/woff2').sendFile(filePath);
   });
+
+  // Unauthenticated PWA manifest, service worker, icons, and offline shell
+  app.get('/manifest.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('application/manifest+json').sendFile(path.join(pwaPublicDir, 'manifest.json'));
+  });
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.type('application/javascript').sendFile(path.join(pwaPublicDir, 'sw.js'));
+  });
+  app.get('/offline.html', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(path.join(pwaPublicDir, 'offline.html'));
+  });
+  app.use(
+    '/icons',
+    express.static(path.join(pwaPublicDir, 'icons'), {
+      maxAge: '30d',
+      immutable: true,
+    }),
+  );
 
   app.get('/login', (req, res) => {
     if (req.session && req.session.userId) {
@@ -253,6 +280,12 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     broadcastOnMutation('savings'),
     buildSavingsRouter({ savingsService, discordService, config, getNow }),
   );
+  app.use(
+    '/api/goals',
+    requireWorkspaceApi,
+    broadcastOnMutation('savings'),
+    buildGoalsRouter({ goalsService, config, getNow }),
+  );
   app.use('/api/admin', requireSuperAdminApi, buildAdminRouter({ adminService, security }));
   app.use('/api/ai', requireWorkspaceApi, aiRouters.sessionRouter);
   app.use('/api', requireWorkspaceApi, reportsRouters.apiRouter);
@@ -312,6 +345,7 @@ function createApp({ db, config, logger, fetchImpl, getNow } = {}) {
     categoriesService,
     budgetsService,
     savingsService,
+    goalsService,
     expensesService,
     reportsService,
     aiService,

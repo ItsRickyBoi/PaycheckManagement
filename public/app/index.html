@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090B">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Dashboard &middot; Spending Tracker</title>
   <script src="/js/theme.js?v=4"></script>
   <link rel="stylesheet" href="/css/tokens.css?v=10">
-  <link rel="stylesheet" href="/css/components.css?v=14">
+  <link rel="stylesheet" href="/css/components.css?v=15">
 </head>
 <body>
   <div class="app-shell">
@@ -120,7 +123,10 @@
                 <span class="overline">This Cycle Total</span>
                 <span class="stat-caption" id="stat-cycle-range">&mdash;</span>
               </div>
-              <span class="hero-amount" id="stat-cycle-total">Rp 0</span>
+              <div class="hero-amount-row">
+                <span class="hero-amount" id="stat-cycle-total">Rp 0</span>
+                <span class="status-pill cycle-delta-pill" id="stat-cycle-delta" hidden></span>
+              </div>
             </div>
             <div class="hero-budget-slot" id="dash-budget-card" aria-label="Cycle budget pulse"></div>
           </div>
@@ -169,6 +175,8 @@
 
         <section class="card" id="dash-savings-card" aria-label="Savings and portfolio"></section>
 
+        <section class="card" id="dash-goals-card" aria-label="Savings goals" hidden></section>
+
         <section class="card" aria-label="Recent spending">
           <div class="card-header">
             <h2 class="h2">Latest 5 Spending</h2>
@@ -208,6 +216,6 @@
   <script src="/vendor/gsap.min.js?v=1"></script>
   <script src="/js/motion.js?v=1"></script>
   <script src="/vendor/chart.umd.js?v=8"></script>
-  <script type="module" src="/js/dashboard.js?v=17"></script>
+  <script type="module" src="/js/dashboard.js?v=18"></script>
 </body>
 </html>

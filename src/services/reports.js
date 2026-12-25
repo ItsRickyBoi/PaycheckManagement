@@ -1,6 +1,6 @@
 const { HttpError } = require('../middleware/errors');
-const { today, parseISODate, diffDaysInclusive, formatDate } = require('../lib/dates');
-const { cycleFor, presetsFor } = require('../lib/cycle');
+const { today, addDays, parseISODate, diffDaysInclusive, formatDate } = require('../lib/dates');
+const { cycleFor, previousCycle, presetsFor } = require('../lib/cycle');
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -89,7 +89,7 @@ function buildTimeSeries(start, end, dailyRows) {
   return { granularity: 'weekly', points: Array.from(buckets.values()) };
 }
 
-function buildReportsService({ db, config, budgetsService, savingsService, getNow }) {
+function buildReportsService({ db, config, budgetsService, savingsService, goalsService, getNow }) {
   const nowMs = () => (getNow ? getNow() : Date.now());
 
   function getReportData(workspaceId, { start, end }) {
@@ -405,6 +405,47 @@ function buildReportsService({ db, config, budgetsService, savingsService, getNo
     const elapsedDays = Math.max(1, diffDaysInclusive(cycle.start, elapsedEnd));
     const dailyAverage = Math.round(cycleTotal / elapsedDays);
 
+    const prevCycle = previousCycle(todayStr, config.cycleStartDay);
+    const prevEndRaw = addDays(prevCycle.start, elapsedDays - 1);
+    const prevEnd = prevEndRaw < prevCycle.end ? prevEndRaw : prevCycle.end;
+    const memberClause = activeMemberId ? ' AND user_id = ?' : '';
+    const curWinRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(amount), 0) AS total
+         FROM expenses
+         WHERE workspace_id = ?${memberClause} AND spent_on BETWEEN ? AND ?`,
+      )
+      .get(
+        ...(activeMemberId
+          ? [workspaceId, activeMemberId, cycle.start, elapsedEnd]
+          : [workspaceId, cycle.start, elapsedEnd]),
+      );
+    const prevWinRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(amount), 0) AS total
+         FROM expenses
+         WHERE workspace_id = ?${memberClause} AND spent_on BETWEEN ? AND ?`,
+      )
+      .get(
+        ...(activeMemberId
+          ? [workspaceId, activeMemberId, prevCycle.start, prevEnd]
+          : [workspaceId, prevCycle.start, prevEnd]),
+      );
+    const curWinTotal = Number(curWinRow.total || 0);
+    const prevWinTotal = Number(prevWinRow.total || 0);
+    const deltaIdr = curWinTotal - prevWinTotal;
+    const cycleComparison = {
+      elapsedDays,
+      currentStart: cycle.start,
+      currentEnd: elapsedEnd,
+      currentTotal: curWinTotal,
+      prevStart: prevCycle.start,
+      prevEnd,
+      prevTotal: prevWinTotal,
+      deltaIdr,
+      deltaPct: prevWinTotal > 0 ? Math.round((deltaIdr / prevWinTotal) * 1000) / 10 : null,
+    };
+
     const recent = db
       .prepare(
         `
@@ -432,11 +473,13 @@ function buildReportsService({ db, config, budgetsService, savingsService, getNo
     const savings = savingsSummary
       ? { ...savingsSummary.totals, holdings: savingsSummary.holdings }
       : null;
+    const goals = goalsService ? goalsService.list(workspaceId, { includeArchived: false }) : null;
 
     return {
       today: todayStr,
       cycle,
       elapsedDays,
+      cycleComparison,
       memberCount: members.length,
       members,
       selectedMemberId: activeMemberId,
@@ -454,6 +497,7 @@ function buildReportsService({ db, config, budgetsService, savingsService, getNo
       recent,
       budget,
       savings,
+      goals,
     };
   }
 
