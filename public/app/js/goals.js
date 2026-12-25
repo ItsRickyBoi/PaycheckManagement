@@ -1,6 +1,6 @@
 import { api } from './api.js?v=4';
 import { formatDigits, parseRupiahInput, formatRupiah, formatDate } from './format.js?v=5';
-import { showToast, subscribeLiveUpdates } from './shell.js?v=9';
+import { showToast, subscribeLiveUpdates } from './shell.js?v=10';
 
 const GOAL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA', '#F472B6', '#2DD4BF'];
 let goalsState = [];

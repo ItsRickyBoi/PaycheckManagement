@@ -1,5 +1,5 @@
 import { formatDate } from './format.js?v=4';
-import { initShell, loadShellData, setOnExpenseSaved } from './shell.js?v=9';
+import { initShell, loadShellData, setOnExpenseSaved } from './shell.js?v=10';
 
 let presets = null;
 let activePreset = 'currentCycle';

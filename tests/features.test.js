@@ -80,49 +80,7 @@ function makeTestApp(fixedNow = Date.parse('2026-03-10T05:00:00Z')) {
   return { db, app, wsId, userId, memberId, loginAs, cleanup };
 }
 
-describe('Presets (#2), Cycle Delta (#5), PWA (#3), and Savings Goals (#9)', () => {
-  it('returns user-scoped top 5 frequent presets grouped by lowercase description + category', async () => {
-    const ctx = makeTestApp(Date.parse('2026-03-10T05:00:00Z'));
-    try {
-      const { agent, csrf } = await ctx.loginAs('alice');
-      const catRes = await agent.get('/api/categories');
-      const food = catRes.body.categories.find((c) => c.name === 'Food');
-
-      // Alice logs Kopi Susu 3 times (latest amount 25000) and Lunch 1 time
-      for (const [desc, amount, spentOn] of [
-        ['Kopi Susu', 20000, '2026-03-01'],
-        ['kopi susu ', 22000, '2026-03-05'],
-        ['Kopi Susu', 25000, '2026-03-09'],
-        ['Nasi Padang', 35000, '2026-03-08'],
-        ['Old Entry', 99000, '2025-10-01'], // outside 90 days
-      ]) {
-        const res = await agent
-          .post('/api/expenses')
-          .set('x-csrf-token', csrf)
-          .send({ amount, description: desc, categoryId: food.id, spentOn });
-        assert.equal(res.status, 201);
-      }
-
-      // Bob logs Tea twice; must not appear in Alice's presets
-      ctx.db
-        .prepare(
-          'INSERT INTO expenses (workspace_id, user_id, amount, description, category_id, spent_on) VALUES (?, ?, ?, ?, ?, ?)',
-        )
-        .run(ctx.wsId, ctx.memberId, 10000, 'Bob Tea', food.id, '2026-03-09');
-
-      const presetsRes = await agent.get('/api/expenses/presets');
-      assert.equal(presetsRes.status, 200);
-      const { presets } = presetsRes.body;
-      assert.equal(presets.length, 2);
-      assert.equal(presets[0].description, 'Kopi Susu');
-      assert.equal(presets[0].amount, 25000);
-      assert.equal(presets[0].count, 3);
-      assert.equal(presets[1].description, 'Nasi Padang');
-    } finally {
-      ctx.cleanup();
-    }
-  });
-
+describe('Cycle Delta (#5), PWA (#3), and Savings Goals (#9)', () => {
   it('computes pace-adjusted cycle-over-cycle delta respecting memberId filter', async () => {
     // Today: 2026-03-10 -> cycle 2026-02-25..2026-03-24 (elapsedDays = 14)
     // Prev window: 2026-01-25..2026-02-07 (14 days)

@@ -1,5 +1,5 @@
 import { api } from './api.js?v=4';
-import { initShell, showToast } from './shell.js?v=9';
+import { initShell, showToast } from './shell.js?v=10';
 
 let latestCredsText = '';
 let resetTarget = null;

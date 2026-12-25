@@ -18,7 +18,7 @@ import {
   confirmDeleteExpense,
   setOnExpenseSaved,
   subscribeLiveUpdates,
-} from './shell.js?v=9';
+} from './shell.js?v=10';
 
 let categoryChart = null;
 let seriesChart = null;

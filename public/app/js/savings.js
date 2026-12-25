@@ -12,7 +12,7 @@ import {
   formatUsd,
   cryptoTicker,
 } from './format.js?v=5';
-import { initShell, showToast, subscribeLiveUpdates } from './shell.js?v=9';
+import { initShell, showToast, subscribeLiveUpdates } from './shell.js?v=10';
 
 const IHSG_TAB_KEY = '__IHSG__';
 const IDX_LOT_SHARES = 100;

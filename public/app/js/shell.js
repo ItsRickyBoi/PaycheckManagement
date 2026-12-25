@@ -42,6 +42,13 @@ export function setOnExpenseSaved(fn) {
   onExpenseSavedCallback = fn;
 }
 
+const QUICK_FILL_PRESETS = [
+  { description: 'makan', amount: 20000, categoryName: 'Food' },
+  { description: 'Kopi', amount: 15000, categoryName: 'Food' },
+  { description: 'Bensin', amount: 40000, categoryName: 'Transport' },
+  { description: 'Listrik', amount: 100000, categoryName: 'Bills' },
+];
+
 function renderCategoryPicker(container, activeCategories, selectedId, onSelect) {
   container.replaceChildren();
   for (const cat of activeCategories) {
@@ -177,46 +184,43 @@ export async function openExpenseModal(existing = null, triggerEl = null) {
   if (presetsWrap && presetsRow) {
     presetsWrap.hidden = true;
     presetsRow.replaceChildren();
-    if (!existing) {
-      api
-        .get('/api/expenses/presets')
-        .then((res) => {
-          const items = res?.presets || [];
-          if (!items.length || backdrop.hidden) return;
-          presetsRow.replaceChildren();
-          for (const item of items) {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'preset-quick-chip';
-            chip.title = `${item.description} · ${item.categoryName} · ${formatRupiah(item.amount)} (${item.count}x)`;
+    if (!existing && activeCategories.length > 0) {
+      for (const item of QUICK_FILL_PRESETS) {
+        const matchedCat =
+          activeCategories.find(
+            (c) => c.name.toLowerCase() === item.categoryName.toLowerCase(),
+          ) || activeCategories[0];
 
-            const dot = document.createElement('span');
-            dot.className = 'chip-dot';
-            dot.style.backgroundColor = item.categoryColor;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'preset-quick-chip';
+        chip.title = `${item.description} · ${matchedCat.name} · ${formatRupiah(item.amount)}`;
 
-            const desc = document.createElement('span');
-            desc.className = 'preset-quick-desc';
-            desc.textContent = item.description;
+        const dot = document.createElement('span');
+        dot.className = 'chip-dot';
+        dot.style.backgroundColor = matchedCat.color;
 
-            const amt = document.createElement('span');
-            amt.className = 'preset-quick-amt';
-            amt.textContent = formatRupiah(item.amount);
+        const desc = document.createElement('span');
+        desc.className = 'preset-quick-desc';
+        desc.textContent = item.description;
 
-            chip.append(dot, desc, amt);
-            chip.addEventListener('click', () => {
-              amountInput.value = formatDigits(item.amount);
-              descInput.value = item.description;
-              selectedCategoryId = item.categoryId;
-              for (const c of chipsWrap.children) {
-                c.setAttribute('aria-checked', String(Number(c.dataset.id) === item.categoryId));
-              }
-              submitBtn.focus();
-            });
-            presetsRow.appendChild(chip);
+        const amt = document.createElement('span');
+        amt.className = 'preset-quick-amt';
+        amt.textContent = formatRupiah(item.amount);
+
+        chip.append(dot, desc, amt);
+        chip.addEventListener('click', () => {
+          amountInput.value = formatDigits(item.amount);
+          descInput.value = item.description;
+          selectedCategoryId = matchedCat.id;
+          for (const c of chipsWrap.children) {
+            c.setAttribute('aria-checked', String(Number(c.dataset.id) === matchedCat.id));
           }
-          presetsWrap.hidden = false;
-        })
-        .catch(() => {});
+          submitBtn.focus();
+        });
+        presetsRow.appendChild(chip);
+      }
+      presetsWrap.hidden = false;
     }
   }
 

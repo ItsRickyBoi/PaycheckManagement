@@ -1,5 +1,5 @@
 import { api } from './api.js?v=4';
-import { initShell, loadShellData, showToast } from './shell.js?v=9';
+import { initShell, loadShellData, showToast } from './shell.js?v=10';
 
 function createCategoryRow(cat, onChanged) {
   const row = document.createElement('div');
